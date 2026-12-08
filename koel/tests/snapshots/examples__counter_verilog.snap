@@ -1,0 +1,20 @@
+---
+source: koel/tests/examples.rs
+expression: c.to_verilog()
+---
+module counter (
+  input wire [0:0] clk,
+  input wire [0:0] rst,
+  input wire [0:0] en,
+  output wire [7:0] out
+);
+  reg [7:0] count;
+  wire [7:0] _t0;
+  wire [7:0] _t1;
+  assign _t0 = 8'd1;
+  assign _t1 = count + _t0;
+  assign out = count;
+  always @(posedge clk) begin
+    if (rst) count <= 8'd0; else if (en) count <= _t1;
+  end
+endmodule

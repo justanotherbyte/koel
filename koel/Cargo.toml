@@ -1,0 +1,19 @@
+[package]
+name = "koel"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "A Rust eDSL for hardware design: build a circuit graph in Rust, emit Verilog or simulate it"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/justanotherbyte/koel"
+readme = "README.md"
+keywords = ["hdl", "verilog", "fpga", "hardware", "simulation"]
+categories = ["development-tools", "simulation"]
+
+[dependencies]
+smallvec = "1.13"
+koel-macros = { path = "../koel-macros", version = "0.1.0" }
+
+[dev-dependencies]
+insta = "1"
+proptest = "1"

@@ -1,0 +1,40 @@
+---
+source: koel/tests/examples.rs
+expression: c.to_verilog()
+---
+module fsm (
+  input wire [0:0] clk,
+  input wire [0:0] rst,
+  input wire [0:0] go,
+  output wire [0:0] red,
+  output wire [0:0] yellow,
+  output wire [0:0] green
+);
+  reg [1:0] s;
+  wire [1:0] _t0;
+  wire [0:0] red_1;
+  wire [1:0] _t1;
+  wire [0:0] green_1;
+  wire [1:0] _t2;
+  wire [0:0] yellow_1;
+  wire [0:0] _t3;
+  wire [1:0] _t4;
+  wire [1:0] _t5;
+  wire [1:0] next;
+  assign _t0 = 2'd0;
+  assign red_1 = s == _t0;
+  assign _t1 = 2'd1;
+  assign green_1 = s == _t1;
+  assign _t2 = 2'd2;
+  assign yellow_1 = s == _t2;
+  assign _t3 = red_1 & go;
+  assign _t4 = yellow_1 ? _t0 : s;
+  assign _t5 = green_1 ? _t2 : _t4;
+  assign next = _t3 ? _t1 : _t5;
+  assign red = red_1;
+  assign yellow = yellow_1;
+  assign green = green_1;
+  always @(posedge clk) begin
+    if (rst) s <= 2'd0; else s <= next;
+  end
+endmodule

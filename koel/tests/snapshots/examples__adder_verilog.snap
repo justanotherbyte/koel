@@ -1,0 +1,23 @@
+---
+source: koel/tests/examples.rs
+expression: c.to_verilog()
+---
+module adder (
+  input wire [3:0] a,
+  input wire [3:0] b,
+  output wire [3:0] sum,
+  output wire [0:0] carry
+);
+  wire [4:0] _t0;
+  wire [4:0] _t1;
+  wire [4:0] wide;
+  wire [3:0] sum_1;
+  wire [0:0] carry_1;
+  assign _t0 = {1'd0, a};
+  assign _t1 = {1'd0, b};
+  assign wide = _t0 + _t1;
+  assign sum_1 = wide[3:0];
+  assign carry_1 = wide[4:4];
+  assign sum = sum_1;
+  assign carry = carry_1;
+endmodule
