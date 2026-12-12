@@ -10,15 +10,14 @@ pub fn adder(a: Signal<4>, b: Signal<4>) -> (Signal<4>, Signal<1>) {
 
 /// Exhaustive simulation against Rust arithmetic.
 pub fn check() {
-    let c = adder::circuit();
-    let mut sim = Sim::new(&c);
+    dut!(dut = adder);
     for a in 0..16 {
         for b in 0..16 {
-            sim.set("a", a);
-            sim.set("b", b);
-            sim.eval();
-            assert_eq!(sim.get("sum"), (a + b) & 0xf, "{a} + {b}");
-            assert_eq!(sim.get("carry"), (a + b) >> 4, "{a} + {b}");
+            dut.set("a", a);
+            dut.set("b", b);
+            dut.eval();
+            assert_eq!(dut.get("sum"), (a + b) & 0xf, "{a} + {b}");
+            assert_eq!(dut.get("carry"), (a + b) >> 4, "{a} + {b}");
         }
     }
 }

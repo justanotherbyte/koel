@@ -1,0 +1,19 @@
+---
+source: koel/tests/examples.rs
+expression: c.to_verilog()
+---
+module pipeline (
+  input wire [0:0] clk,
+  input wire [7:0] d,
+  output wire [7:0] out
+);
+  reg [7:0] _t0;
+  reg [7:0] _t1;
+  reg [7:0] _t2;
+  assign out = _t2;
+  always @(posedge clk) begin
+    _t0 <= d;
+    _t1 <= _t0;
+    _t2 <= _t1;
+  end
+endmodule

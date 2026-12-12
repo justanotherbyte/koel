@@ -24,22 +24,21 @@ pub fn fsm(clk: Clock, rst: Reset, go: Signal<1>) -> (Signal<1>, Signal<1>, Sign
 
 /// Walk red -> green -> yellow -> red.
 pub fn check() {
-    let c = fsm::circuit();
-    let mut sim = Sim::new(&c);
-    let light = |sim: &Sim| (sim.get("red"), sim.get("yellow"), sim.get("green"));
-    sim.set("rst", 1);
-    sim.step();
-    sim.set("rst", 0);
-    assert_eq!(light(&sim), (1, 0, 0));
-    sim.step();
-    assert_eq!(light(&sim), (1, 0, 0), "stays red without go");
-    sim.set("go", 1);
-    sim.step();
-    assert_eq!(light(&sim), (0, 0, 1));
-    sim.step();
-    assert_eq!(light(&sim), (0, 1, 0));
-    sim.step();
-    assert_eq!(light(&sim), (1, 0, 0));
+    dut!(dut = fsm);
+    let light = |dut: &Dut| (dut.get("red"), dut.get("yellow"), dut.get("green"));
+    dut.set("rst", 1);
+    dut.step();
+    dut.set("rst", 0);
+    assert_eq!(light(&dut), (1, 0, 0));
+    dut.step();
+    assert_eq!(light(&dut), (1, 0, 0), "stays red without go");
+    dut.set("go", 1);
+    dut.step();
+    assert_eq!(light(&dut), (0, 0, 1));
+    dut.step();
+    assert_eq!(light(&dut), (0, 1, 0));
+    dut.step();
+    assert_eq!(light(&dut), (1, 0, 0));
 }
 
 #[allow(dead_code)]

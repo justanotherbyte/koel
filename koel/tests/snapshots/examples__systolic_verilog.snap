@@ -1,0 +1,177 @@
+---
+source: koel/tests/examples.rs
+expression: c.to_verilog()
+---
+module systolic (
+  input wire [0:0] clk,
+  input wire [0:0] rst,
+  input wire [3:0] a0,
+  input wire [3:0] a1,
+  input wire [3:0] b0,
+  input wire [3:0] b1,
+  output wire [15:0] c00,
+  output wire [15:0] c01,
+  output wire [15:0] c10,
+  output wire [15:0] c11
+);
+  reg [3:0] a0_d;
+  reg [3:0] a1_d;
+  reg [3:0] b0_d;
+  reg [3:0] b1_d;
+  reg [15:0] c00_1;
+  wire [15:0] _t0;
+  wire [15:0] _t1;
+  wire [0:0] _t2;
+  wire [15:0] _t3;
+  wire [15:0] _t4;
+  wire [15:0] _t5;
+  wire [0:0] _t6;
+  wire [15:0] _t7;
+  wire [15:0] _t8;
+  wire [15:0] _t9;
+  wire [0:0] _t10;
+  wire [15:0] _t11;
+  wire [15:0] _t12;
+  wire [15:0] _t13;
+  wire [0:0] _t14;
+  wire [15:0] _t15;
+  wire [15:0] _t16;
+  wire [15:0] _t17;
+  reg [15:0] c01_1;
+  wire [15:0] _t18;
+  wire [0:0] _t19;
+  wire [15:0] _t20;
+  wire [15:0] _t21;
+  wire [15:0] _t22;
+  wire [0:0] _t23;
+  wire [15:0] _t24;
+  wire [15:0] _t25;
+  wire [15:0] _t26;
+  wire [0:0] _t27;
+  wire [15:0] _t28;
+  wire [15:0] _t29;
+  wire [15:0] _t30;
+  wire [0:0] _t31;
+  wire [15:0] _t32;
+  wire [15:0] _t33;
+  wire [15:0] _t34;
+  reg [15:0] c10_1;
+  wire [15:0] _t35;
+  wire [0:0] _t36;
+  wire [15:0] _t37;
+  wire [15:0] _t38;
+  wire [15:0] _t39;
+  wire [0:0] _t40;
+  wire [15:0] _t41;
+  wire [15:0] _t42;
+  wire [15:0] _t43;
+  wire [0:0] _t44;
+  wire [15:0] _t45;
+  wire [15:0] _t46;
+  wire [15:0] _t47;
+  wire [0:0] _t48;
+  wire [15:0] _t49;
+  wire [15:0] _t50;
+  wire [15:0] _t51;
+  reg [15:0] c11_1;
+  wire [15:0] _t52;
+  wire [0:0] _t53;
+  wire [15:0] _t54;
+  wire [15:0] _t55;
+  wire [15:0] _t56;
+  wire [0:0] _t57;
+  wire [15:0] _t58;
+  wire [15:0] _t59;
+  wire [15:0] _t60;
+  wire [0:0] _t61;
+  wire [15:0] _t62;
+  wire [15:0] _t63;
+  wire [15:0] _t64;
+  wire [0:0] _t65;
+  wire [15:0] _t66;
+  wire [15:0] _t67;
+  wire [15:0] _t68;
+  assign _t0 = {12'd0, a0};
+  assign _t1 = 16'd0;
+  assign _t2 = b0[0:0];
+  assign _t3 = _t2 ? _t0 : _t1;
+  assign _t4 = _t1 + _t3;
+  assign _t5 = _t0 + _t0;
+  assign _t6 = b0[1:1];
+  assign _t7 = _t6 ? _t5 : _t1;
+  assign _t8 = _t4 + _t7;
+  assign _t9 = _t5 + _t5;
+  assign _t10 = b0[2:2];
+  assign _t11 = _t10 ? _t9 : _t1;
+  assign _t12 = _t8 + _t11;
+  assign _t13 = _t9 + _t9;
+  assign _t14 = b0[3:3];
+  assign _t15 = _t14 ? _t13 : _t1;
+  assign _t16 = _t12 + _t15;
+  assign _t17 = c00_1 + _t16;
+  assign _t18 = {12'd0, a0_d};
+  assign _t19 = b1[0:0];
+  assign _t20 = _t19 ? _t18 : _t1;
+  assign _t21 = _t1 + _t20;
+  assign _t22 = _t18 + _t18;
+  assign _t23 = b1[1:1];
+  assign _t24 = _t23 ? _t22 : _t1;
+  assign _t25 = _t21 + _t24;
+  assign _t26 = _t22 + _t22;
+  assign _t27 = b1[2:2];
+  assign _t28 = _t27 ? _t26 : _t1;
+  assign _t29 = _t25 + _t28;
+  assign _t30 = _t26 + _t26;
+  assign _t31 = b1[3:3];
+  assign _t32 = _t31 ? _t30 : _t1;
+  assign _t33 = _t29 + _t32;
+  assign _t34 = c01_1 + _t33;
+  assign _t35 = {12'd0, a1};
+  assign _t36 = b0_d[0:0];
+  assign _t37 = _t36 ? _t35 : _t1;
+  assign _t38 = _t1 + _t37;
+  assign _t39 = _t35 + _t35;
+  assign _t40 = b0_d[1:1];
+  assign _t41 = _t40 ? _t39 : _t1;
+  assign _t42 = _t38 + _t41;
+  assign _t43 = _t39 + _t39;
+  assign _t44 = b0_d[2:2];
+  assign _t45 = _t44 ? _t43 : _t1;
+  assign _t46 = _t42 + _t45;
+  assign _t47 = _t43 + _t43;
+  assign _t48 = b0_d[3:3];
+  assign _t49 = _t48 ? _t47 : _t1;
+  assign _t50 = _t46 + _t49;
+  assign _t51 = c10_1 + _t50;
+  assign _t52 = {12'd0, a1_d};
+  assign _t53 = b1_d[0:0];
+  assign _t54 = _t53 ? _t52 : _t1;
+  assign _t55 = _t1 + _t54;
+  assign _t56 = _t52 + _t52;
+  assign _t57 = b1_d[1:1];
+  assign _t58 = _t57 ? _t56 : _t1;
+  assign _t59 = _t55 + _t58;
+  assign _t60 = _t56 + _t56;
+  assign _t61 = b1_d[2:2];
+  assign _t62 = _t61 ? _t60 : _t1;
+  assign _t63 = _t59 + _t62;
+  assign _t64 = _t60 + _t60;
+  assign _t65 = b1_d[3:3];
+  assign _t66 = _t65 ? _t64 : _t1;
+  assign _t67 = _t63 + _t66;
+  assign _t68 = c11_1 + _t67;
+  assign c00 = c00_1;
+  assign c01 = c01_1;
+  assign c10 = c10_1;
+  assign c11 = c11_1;
+  always @(posedge clk) begin
+    if (rst) a0_d <= 4'd0; else a0_d <= a0;
+    if (rst) a1_d <= 4'd0; else a1_d <= a1;
+    if (rst) b0_d <= 4'd0; else b0_d <= b0;
+    if (rst) b1_d <= 4'd0; else b1_d <= b1;
+    if (rst) c00_1 <= 16'd0; else c00_1 <= _t17;
+    if (rst) c01_1 <= 16'd0; else c01_1 <= _t34;
+    if (rst) c10_1 <= 16'd0; else c10_1 <= _t51;
+    if (rst) c11_1 <= 16'd0; else c11_1 <= _t68;
+  end
+endmodule

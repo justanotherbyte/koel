@@ -10,20 +10,19 @@ pub fn counter(clk: Clock, rst: Reset, en: Signal<1>) -> Signal<8> {
 
 /// Reset, count with enable, hold, wrap at 256.
 pub fn check() {
-    let c = counter::circuit();
-    let mut sim = Sim::new(&c);
-    sim.set("rst", 1);
-    sim.step();
-    assert_eq!(sim.get("out"), 0);
-    sim.set("rst", 0);
-    sim.set("en", 1);
+    dut!(dut = counter);
+    dut.set("rst", 1);
+    dut.step();
+    assert_eq!(dut.get("out"), 0);
+    dut.set("rst", 0);
+    dut.set("en", 1);
     for i in 1..=300u64 {
-        sim.step();
-        assert_eq!(sim.get("out"), i % 256);
+        dut.step();
+        assert_eq!(dut.get("out"), i % 256);
     }
-    sim.set("en", 0);
-    sim.step();
-    assert_eq!(sim.get("out"), 300 % 256);
+    dut.set("en", 0);
+    dut.step();
+    assert_eq!(dut.get("out"), 300 % 256);
 }
 
 #[allow(dead_code)]

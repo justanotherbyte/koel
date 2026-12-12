@@ -3,12 +3,12 @@ use crate::ir::{NodeId, Op, mask};
 
 /// Cycle-based interpreter over a circuit. Single clock: `step` is one rising edge.
 /// Registers start at their reset value.
-pub struct Sim<'a> {
+pub struct Dut<'a> {
     c: &'a Circuit,
     v: Vec<u64>,
 }
 
-impl<'a> Sim<'a> {
+impl<'a> Dut<'a> {
     pub fn new(c: &'a Circuit) -> Self {
         let mut v = vec![0; c.nodes.len()];
         for &id in &c.order {
@@ -16,9 +16,9 @@ impl<'a> Sim<'a> {
                 v[id.0] = reset_value;
             }
         }
-        let mut sim = Sim { c, v };
-        sim.eval();
-        sim
+        let mut dut = Dut { c, v };
+        dut.eval();
+        dut
     }
 
     fn find(&self, name: &str) -> NodeId {

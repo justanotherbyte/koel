@@ -1,0 +1,38 @@
+# koel
+
+koel is a Rust library for describing hardware. You write a Rust function that takes and returns `Signal`s. Running it builds a circuit graph. koel checks the graph, then prints it as Verilog or steps it in a simulator.
+
+```rust
+use koel::prelude::*;
+
+#[koel::module]
+pub fn counter(clk: Clock, rst: Reset, en: Signal<1>) -> Signal<8> {
+    let spec = RegSpec::new(clk).reset(rst);
+    reg_fb::<8>(&spec, |q| q + constant(1)).enable(en)
+}
+
+fn main() {
+    print!("{}", counter::circuit().to_verilog());
+}
+```
+
+> [!WARNING]
+> koel is an alpha MVP. The API changes in every release until it settles.
+
+## What you get
+
+- **Widths in the type.** `Signal<8>` is an 8-bit value. Adding a `Signal<8>` to a `Signal<4>` does not compile.
+- **Rust as the generator.** Loops, functions, closures and constants are plain Rust. They run once, at elaboration, and leave hardware behind.
+- **Checks before output.** Width mismatches, combinational loops, unassigned registers and duplicate ports panic with a `koel:` message that names the signal.
+- **Two back ends.** `Circuit::to_verilog()` prints one Verilog-2001 module. `Dut` runs the same circuit cycle by cycle, so tests are ordinary `#[test]` functions.
+
+## Current limits
+
+- Widths are 1 to 64 bits.
+- `Dut` models one clock: `step()` is one rising edge for every register.
+- One circuit prints as one flat Verilog module. Calling a module inside another inlines it.
+- Arithmetic is unsigned, except `sext`.
+
+## Reading this book
+
+Start with [Getting started](getting-started.md). The guide then covers one concept per chapter. The examples chapters walk through the programs in [`koel/examples`](https://github.com/justanotherbyte/koel/tree/main/koel/examples).

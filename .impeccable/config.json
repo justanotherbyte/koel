@@ -1,0 +1,35 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "book/landing/index.html"
+        ],
+        "createdAt": "2026-12-09T22:41:34.097Z",
+        "reason": "Viswa's supplied mock pins a cream page background"
+      },
+      {
+        "rule": "tight-leading",
+        "value": "*",
+        "files": [
+          "book/landing/index.html"
+        ],
+        "createdAt": "2026-12-09T22:41:34.105Z",
+        "reason": "Claude: h1 is one-word-per-line display type at 0.9 leading, as in Viswa's mock; body text is 1.6"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "book/landing/index.html"
+        ],
+        "createdAt": "2026-12-09T22:41:34.115Z",
+        "reason": "Claude: flagged wrappers (nav rule, lavender band, code pair) all inset text 12px or more via inner padding or centring"
+      }
+    ]
+  }
+}

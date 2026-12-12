@@ -1,0 +1,58 @@
+---
+source: koel/tests/examples.rs
+expression: c.to_verilog()
+---
+module memory (
+  input wire [0:0] clk,
+  input wire [0:0] we,
+  input wire [1:0] waddr,
+  input wire [7:0] wdata,
+  input wire [1:0] raddr,
+  output wire [7:0] out
+);
+  reg [7:0] mem_0;
+  wire [1:0] _t0;
+  wire [0:0] _t1;
+  wire [0:0] _t2;
+  reg [7:0] mem_1;
+  wire [1:0] _t3;
+  wire [0:0] _t4;
+  wire [0:0] _t5;
+  reg [7:0] mem_2;
+  wire [1:0] _t6;
+  wire [0:0] _t7;
+  wire [0:0] _t8;
+  reg [7:0] mem_3;
+  wire [1:0] _t9;
+  wire [0:0] _t10;
+  wire [0:0] _t11;
+  wire [0:0] _t12;
+  wire [7:0] lo;
+  wire [7:0] hi;
+  wire [0:0] _t13;
+  wire [7:0] rdata;
+  assign _t0 = 2'd0;
+  assign _t1 = waddr == _t0;
+  assign _t2 = we & _t1;
+  assign _t3 = 2'd1;
+  assign _t4 = waddr == _t3;
+  assign _t5 = we & _t4;
+  assign _t6 = 2'd2;
+  assign _t7 = waddr == _t6;
+  assign _t8 = we & _t7;
+  assign _t9 = 2'd3;
+  assign _t10 = waddr == _t9;
+  assign _t11 = we & _t10;
+  assign _t12 = raddr[0:0];
+  assign lo = _t12 ? mem_1 : mem_0;
+  assign hi = _t12 ? mem_3 : mem_2;
+  assign _t13 = raddr[1:1];
+  assign rdata = _t13 ? hi : lo;
+  assign out = rdata;
+  always @(posedge clk) begin
+    if (_t2) mem_0 <= wdata;
+    if (_t5) mem_1 <= wdata;
+    if (_t8) mem_2 <= wdata;
+    if (_t11) mem_3 <= wdata;
+  end
+endmodule

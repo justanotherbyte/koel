@@ -4,8 +4,14 @@ mod adder_ex;
 mod counter_ex;
 #[path = "../examples/fsm.rs"]
 mod fsm_ex;
+#[path = "../examples/memory.rs"]
+mod memory_ex;
+#[path = "../examples/systolic.rs"]
+mod systolic_ex;
+#[path = "../examples/pipeline.rs"]
+mod pipeline_ex;
 
-use koel::{Circuit, Sim};
+use koel::{Circuit, dut};
 use proptest::prelude::*;
 use std::process::Command;
 
@@ -46,21 +52,44 @@ fn fsm_verilog() {
 }
 
 #[test]
+fn memory_verilog() {
+    let c = memory_ex::memory::circuit();
+    insta::assert_snapshot!(c.to_verilog());
+    lint(&c);
+}
+
+#[test]
+fn systolic_verilog() {
+    let c = systolic_ex::systolic::circuit();
+    insta::assert_snapshot!(c.to_verilog());
+    lint(&c);
+}
+
+#[test]
+fn pipeline_verilog() {
+    let c = pipeline_ex::pipeline::circuit();
+    insta::assert_snapshot!(c.to_verilog());
+    lint(&c);
+}
+
+#[test]
 fn examples_simulate() {
     adder_ex::check();
     counter_ex::check();
     fsm_ex::check();
+    memory_ex::check();
+    systolic_ex::check();
+    pipeline_ex::check();
 }
 
 proptest! {
     #[test]
     fn adder_matches_reference(a in 0u64..16, b in 0u64..16) {
-        let c = adder_ex::adder::circuit();
-        let mut sim = Sim::new(&c);
-        sim.set("a", a);
-        sim.set("b", b);
-        sim.eval();
-        prop_assert_eq!(sim.get("sum") | sim.get("carry") << 4, a + b);
+        dut!(dut = adder_ex::adder);
+        dut.set("a", a);
+        dut.set("b", b);
+        dut.eval();
+        prop_assert_eq!(dut.get("sum") | dut.get("carry") << 4, a + b);
     }
 }
 

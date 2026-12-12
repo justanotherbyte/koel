@@ -1,0 +1,131 @@
+@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&family=JetBrains+Mono:wght@400;500;600&display=swap");
+
+/* Brand colours from the logo: ink #0e1116, cream #f2eee6, eye #e5432e. */
+.light, html:not(.js) {
+  --bg: #f7f5f0;
+  --fg: #1a1e25;
+  --sidebar-bg: #efebe3;
+  --sidebar-fg: #2a2f37;
+  --sidebar-non-existant: #9a968d;
+  --sidebar-active: #b3301c;
+  --sidebar-spacer: #e2ddd2;
+  --sidebar-header-border-color: #b3301c;
+  --scrollbar: #b9b4a9;
+  --icons: #6f6b63;
+  --icons-hover: #0e1116;
+  --links: #b3301c;
+  --inline-code-color: #0e1116;
+  --theme-popup-bg: #f7f5f0;
+  --theme-popup-border: #d6d1c5;
+  --theme-hover: #ebe6dc;
+  --quote-bg: #efebe3;
+  --quote-border: #d6d1c5;
+  --table-border-color: #ddd8cc;
+  --table-header-bg: #e6e1d6;
+  --table-alternate-bg: #f1eee7;
+  --searchbar-bg: #fffdf8;
+  --searchbar-border-color: #cfc9bc;
+  --searchresults-li-bg: #ebe6dc;
+  --search-mark-bg: #f3c2b8;
+  --footnote-highlight: #b3301c;
+  --koel-code-bg: #edeae2;
+  --koel-code-border: #ddd8cc;
+  --koel-select: #f3c2b8;
+}
+
+.coal {
+  --bg: #0e1116;
+  --fg: #d9d5cc;
+  --sidebar-bg: #0a0d11;
+  --sidebar-fg: #b9b5ac;
+  --sidebar-non-existant: #5c6068;
+  --sidebar-active: #ff7a63;
+  --sidebar-spacer: #1d232c;
+  --sidebar-header-border-color: #e5432e;
+  --scrollbar: #3a414c;
+  --icons: #6c7380;
+  --icons-hover: #f2eee6;
+  --links: #ff7a63;
+  --inline-code-color: #f2eee6;
+  --theme-popup-bg: #151a21;
+  --theme-popup-border: #2a313b;
+  --theme-hover: #1d232c;
+  --quote-bg: #151a21;
+  --quote-border: #2a313b;
+  --table-border-color: #232a33;
+  --table-header-bg: #1d232c;
+  --table-alternate-bg: #12161c;
+  --searchbar-bg: #151a21;
+  --searchbar-fg: #f2eee6;
+  --searchbar-border-color: #2a313b;
+  --searchresults-li-bg: #1d232c;
+  --search-mark-bg: #7a2b20;
+  --footnote-highlight: #ff7a63;
+  --koel-code-bg: #151a21;
+  --koel-code-border: #232a33;
+  --koel-select: #5a2219;
+}
+
+:root {
+  --mono-font: "JetBrains Mono", ui-monospace, monospace;
+  --code-font-size: 0.875em;
+  --content-max-width: 760px;
+}
+
+html { font-family: "Manrope", system-ui, sans-serif; }
+body { font-size: 1.7rem; line-height: 1.65; }
+::selection { background: var(--koel-select); }
+
+.content h1, .content h2, .content h3 {
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+.content h1 { font-size: 3.4rem; font-weight: 750; margin-top: 2.4rem; }
+.content h2 { font-size: 2.3rem; font-weight: 700; margin-top: 4.2rem; }
+.content h3 { font-size: 1.85rem; font-weight: 650; }
+.content main a.header { color: inherit; }
+
+.content a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+.content a:hover { text-decoration-thickness: 2px; }
+
+/* Code: square panels with a hairline. */
+pre, pre > .hljs {
+  background: var(--koel-code-bg) !important;
+  border-radius: 0;
+}
+pre { border: 1px solid var(--koel-code-border); }
+:not(pre) > code.hljs, :not(pre) > code {
+  background: var(--koel-code-bg);
+  border: 1px solid var(--koel-code-border);
+  border-radius: 2px;
+  padding: 0.05em 0.3em;
+}
+
+table { border-collapse: collapse; }
+table thead td, table thead th { font-weight: 650; }
+
+blockquote { border-radius: 0; }
+
+/* Sidebar */
+.sidebar { font-size: 1.5rem; }
+.chapter li.part-title {
+  font-size: 1.15rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--icons);
+  margin-top: 1.6em;
+}
+.chapter li a.active { font-weight: 600; }
+
+/* Menu bar title with the mark */
+.menu-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 650;
+}
+.koel-home, .koel-home:visited { display: inline-flex; color: var(--fg); }
+.koel-home svg { width: 3rem; height: auto; }
+.koel-home:focus-visible { outline: 2px solid var(--links); outline-offset: 3px; }
+code, pre, .hljs { font-variant-ligatures: none; }

@@ -1,0 +1,18 @@
+[book]
+title = "The koel book"
+authors = ["Viswa Marepalli"]
+description = "Describe hardware in Rust with koel, then emit Verilog or simulate it."
+language = "en"
+src = "src"
+
+[build]
+build-dir = "build/docs"
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "coal"
+git-repository-url = "https://github.com/justanotherbyte/koel"
+edit-url-template = "https://github.com/justanotherbyte/koel/edit/main/book/{path}"
+site-url = "/docs/"
+additional-css = ["theme/koel.css"]
+additional-js = ["theme/koel.js"]

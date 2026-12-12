@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 270" preserveAspectRatio="xMinYMax slice">
+  <title>Chip corner with a chamfered seal ring, bond pads and copper interconnects</title>
+  <defs>
+    <pattern id="etch" width="3.4" height="3.4" patternUnits="userSpaceOnUse">
+      <rect width="3.4" height="3.4" fill="#e7dbee"/>
+      <path d="M-1 1L1-1M0 3.4L3.4 0M2.4 4.4L4.4 2.4" fill="none" stroke="#a48bb9" stroke-width=".55"/>
+    </pattern>
+    <pattern id="mesh" width="3.2" height="3.2" patternUnits="userSpaceOnUse">
+      <rect width="3.2" height="3.2" fill="#dbcae6"/>
+      <path d="M-1 1L1-1M0 3.2L3.2 0M2.2 4.2L4.2 2.2M0 0L3.2 3.2" fill="none" stroke="#9578aa" stroke-width=".45"/>
+    </pattern>
+    <pattern id="bits" width="3" height="6" patternUnits="userSpaceOnUse">
+      <rect width="3" height="6" fill="#e4d8ee"/>
+      <path d="M.75 0V6" stroke="#9477a7" stroke-width=".73"/>
+      <path d="M2 0V6" stroke="#ba9ec8" stroke-width=".35"/>
+    </pattern>
+    <pattern id="bank" width="19.9" height="39.6" patternUnits="userSpaceOnUse" x="164.4" y="60.5">
+      <g fill="url(#bits)" stroke="#674e78" stroke-width=".96">
+        <path d="M.8 1H7.8V35H.8zM10 1H17.8V35H10z"/>
+      </g>
+      <path d="M1.5 2H7M10.7 2H17M1.5 34H7M10.7 34H17M2.4 3V32M11.5 3V32" stroke="#ae92ba" stroke-width=".65"/>
+    </pattern>
+    <pattern id="upper-pads" width="38" height="23" x="182.8" y="18.5" patternUnits="userSpaceOnUse">
+      <rect width="38" height="23" fill="url(#mesh)"/>
+      <path d="M.5 0H22.5V23H.5z" fill="#f2eae2" stroke="#775f80" stroke-width="1"/>
+      <path d="M2 21.5V1.5H21" fill="none" stroke="#fff4e5" stroke-width=".65"/>
+    </pattern>
+    <pattern id="lower-cells" width="16.8" height="36" x="115" y="219.8" patternUnits="userSpaceOnUse">
+      <g stroke="#785d89" stroke-width=".75">
+        <path d="M1 .7H12.8V35.5H1z" fill="url(#bits)"/>
+        <path d="M2.5 2.2H6.3V13.6H2.5zM8.1 2.2H11.4V13.6H8.1zM2.5 20H6.3V30.6H2.5z" fill="#e9def1"/>
+        <path d="M1 16H12.8M1 18H12.8M8 21H12M8 30H12" fill="none"/>
+      </g>
+    </pattern>
+    <pattern id="io-cells" width="15.3" height="51" x="433" y="187.4" patternUnits="userSpaceOnUse">
+      <g stroke="#846b90" stroke-width=".7" fill="#eee5ed">
+        <path d="M1 1H13.5V50H1zM2.2 9H12.3V24H2.2zM2.2 29H6.3V47H2.2zM8 29H12V47H8z"/>
+      </g>
+      <path d="M2.5 7.6V3H5V7.6zM7 7.6V3H9.5V7.6zM11 7.6V3M.6 27H14M4 27V24.5H8V27" stroke="#b47752" stroke-width=".8" fill="none"/>
+    </pattern>
+    <pattern id="decoder" x="340" y="115" width="18" height="11" patternUnits="userSpaceOnUse">
+      <rect width="18" height="11" fill="#ebe0ef"/>
+      <path d="M.6 1H9V4.5H.6zM11 1H17V4.5H11zM.6 7H5V9H.6zM7 7H17" fill="none" stroke="#93799c" stroke-width=".65"/>
+      <path d="M2 5.7H14V3M10 8.8H17" stroke="#b68061" stroke-width=".6" fill="none"/>
+    </pattern>
+      <g id="trunks" fill="none" stroke-linejoin="round">
+        <path d="M79 154H290L296.6 147.4V51"/>
+        <path d="M61 256V184L84 161H305.4L310.4 156V72L330.4 52H535"/>
+        <path d="M68.4 256V187.1L87.1 168.4H308.5L317.8 159.1V75.1L333.5 59.4H535"/>
+        <path d="M75.8 256V190.1L90.1 175.8H311.5L325.2 162.1V78.1L336.5 66.8H535"/>
+        <path d="M83.2 256V193.2L93.2 183.2H314.6L332.6 165.2V81.2L339.6 74.2H535"/>
+      </g>
+    <clipPath id="core"><path d="M54 256V178L179 53H535V256Z"/></clipPath>
+    <g id="tap" fill="#f3ded0" stroke="#ad724d" stroke-width=".65">
+      <rect x="-1.5" y="-1.5" width="3" height="3"/>
+      <path d="M-.55 0H.55"/>
+    </g>
+  </defs>
+  <g transform="scale(1.1)">
+    <path d="M5 256V162L154 13L162 9.5L168.5 8H535V256Z" fill="#f7ede8" fill-opacity=".95"/>
+    <g clip-path="url(#core)">
+      <path d="M334.8 255V89L345 79H535V255Z" fill="#efe5f4"/>
+      <path d="M116 118L164 70V119Z" fill="url(#etch)" opacity=".74"/>
+      <!-- Memory macros and their peripheral circuits -->
+      <g stroke="#876b99" stroke-width=".85">
+        <path d="M116 119H158V56H288L292 60V143L288 147.5H116Z" fill="url(#etch)"/>
+        <path d="M160 58H289V143.5H160" stroke="#bca6c8" fill="none" stroke-width=".45"/>
+        <path d="M160 59.5H280V140.5H160Z" fill="#f4eaf2"/>
+        <path d="M164 60.5H279.5V96H164ZM164 100H279.5V136.3H164Z" fill="url(#bank)" stroke="none"/>
+        <path d="M159.5 138.5H280M279.5 61V136" fill="none" stroke-width=".55"/>
+        <path d="M116 123.5H121V129H116zM122 119H137V123.5H122zM127 124H136V129H127zM143 119H160V124H143z" fill="#f7eee9"/>
+        <path d="M119 129H121V133L123 135H126V129H143V124" fill="none"/>
+        <path d="M88.5 255V201H107V188.8H212.5V219H228.5V188.8H361.5V255Z" fill="#e9ddef"/>
+        <path d="M107.2 189.2H212.4V217.6H112.5L107.2 224ZM229 189.2H361V216.1H229Z" fill="url(#etch)"/>
+        <path d="M112.3 191.2L137.8 216.7M107 225V255" stroke-width=".65" fill="none"/>
+        <path d="M112.5 255V216.5H356.4V255" fill="#f0e6f3"/>
+        <rect x="115" y="219.8" width="237" height="36" fill="url(#lower-cells)" stroke="none"/>
+        <path d="M339.7 114H359.8V183.3H339.7Z" fill="url(#decoder)"/>
+        <path d="M356 89.2H404.7V171.7H395.5V111H356Z" fill="#e0d2e9"/>
+        <path d="M357 90H399V110.6H357Z" fill="url(#bits)"/>
+        <path d="M363 90V110M365.5 90V110M372.8 90V110M380 90V110M387 90V110M390 90V110" fill="none"/>
+        <path d="M358 94H362V97H358zM367 97H371V101H367zM381.5 98H386V102H381.5zM391.5 93H397V96H391.5z" fill="#ebe3f0" stroke-width=".5"/>
+        <path d="M361.8 114H368.4V230.3H361.8Z" fill="url(#bits)"/>
+        <path d="M374.6 141.5H385.6V216.5H374.6Z" fill="#f1e7e9"/>
+        <path d="M375 147.5H385.5M375 154H385.5M375 159.5H385.5M375 166H385.5M375 172H385.5M375 180H385.5M375 189.5H385.5M375 196H385.5M375 206.5H385.5M375 214H385.5" stroke-width=".65"/>
+        <path d="M410 83H535V160H410Z" fill="#eee2f4"/>
+        <path d="M410.4 89.5H535V110.5H410.4ZM410.4 113.2H535V135.5H410.4ZM410.4 138H535V159.6H410.4Z" fill="url(#bits)"/>
+        <path d="M419.5 89.5V159.6M421.6 89.5V159.6M431.8 89.5V159.6M434 89.5V159.6M444.4 89.5V159.6M447.8 89.5V159.6M457.5 89.5V159.6M459.5 89.5V159.6M470.5 89.5V159.6M473 89.5V159.6M483.5 89.5V159.6M486.2 89.5V159.6M496.4 89.5V159.6M498.8 89.5V159.6M511 89.5V159.6M514 89.5V159.6M524 89.5V159.6" stroke="#6d527c" stroke-width="1.28"/>
+        <path d="M411 110H535M411 135H535" stroke="#836c60" stroke-width=".8"/>
+        <path d="M413.5 91V107.5M426 115V133M438 92V107M452 140V157M464 91.5V108M480 115V133.5M490 139.5V157M505 115V133M519 91V108" stroke="#d0bbd8" stroke-width=".9"/>
+        <path d="M410 86.5H535M406 170.5H535" fill="none" stroke-width=".5"/>
+        <path d="M397.8 177.4H535V245H427V237H407L397.8 228Z" fill="url(#etch)" stroke-width=".5"/>
+        <rect x="431.6" y="183.8" width="105" height="60.5" rx="1" fill="#e6daed"/>
+        <rect x="434" y="186.4" width="102" height="55.4" fill="#f0e6ed"/>
+        <path d="M435 188H457.6V239H435ZM471 188H535V239H471Z" fill="url(#io-cells)"/>
+        <path d="M460 188H467V239H460Z" fill="url(#bits)"/>
+        <path d="M361.8 232.5H372V255H361.8ZM375 238.5H384V255H375ZM410.5 228H423.4V255H410.5Z" fill="url(#decoder)"/>
+      </g>
+
+      <!-- Each miter maintains the perpendicular spacing of its bus. -->
+      <use href="#trunks" stroke="#ad4e2d" stroke-width="1.85"/>
+      <use href="#trunks" stroke="#da8e60" stroke-width=".52" transform="translate(-.25 -.25)"/>
+      <!-- Narrow distribution lines land on contacts at the macro boundaries. -->
+      <g fill="none" stroke="#b76d47" stroke-width=".94">
+        <path d="M224 183.2V234H221V255M226 216.8V238H231V250"/>
+        <path d="M391.6 255V130.5H421V134H535M394.5 255V133.1H418.4"/>
+        <path d="M359 100H393.6V154H386M385.6 150.7H396.6M386 172H535M394.5 175.1H535"/>
+        <path d="M464.2 159.7V182.8M466.7 167V186.4M386 190.2H397.9V255M376 198.2H385.6V193H395M373 246H409.8"/>
+        <path d="M433.5 216.1H473.5L475.5 214.1H499L501 216.1H535"/>
+      </g>
+      <g>
+        <use href="#tap" x="224" y="234"/><use href="#tap" x="421" y="130.5"/>
+        <use href="#tap" x="393.6" y="150.7"/><use href="#tap" x="394.5" y="175.1"/>
+        <use href="#tap" x="397.9" y="190.2"/><use href="#tap" x="464.2" y="175.1"/>
+        <use href="#tap" x="440" y="216.1"/><use href="#tap" x="499" y="214.1"/>
+      </g>
+    </g>
+
+    <!-- Stepped seal ring, with exposed square pads on the straight runs. -->
+    <g stroke="#795f8b" stroke-linejoin="round" stroke-width=".9">
+      <path d="M5 257V162L154 13L162 9.5L168.5 8H535V18.5H168.5L159.8 23.2L17.5 165.5V257Z" fill="url(#etch)"/>
+      <path d="M17.5 257V165.5L159.8 23.2L168.5 18.5H535V41.5H171.5L40.5 172.5V257Z" fill="url(#mesh)"/>
+      <path d="M40.5 257V172.5L171.5 41.5H535V52H181.5L54 179.5V257Z" fill="url(#etch)"/>
+      <path d="M168.5 18.5H535V41.5H171.5" stroke="none" fill="url(#upper-pads)"/>
+      <path d="M168.5 18.5H535M171.5 41.5H535" fill="none"/>
+      <path d="M17.5 178.2H40.5V200.8H17.5ZM17.5 216.5H40.5V238.8H17.5Z" fill="#f2eae2"/>
+      <path d="M30.7 165L165 30.7M32.2 165.5L165.7 32M17.8 165.4H32L40.4 172.6M58.5 124.7L73.7 139.8M91.2 92L107 107.2M127.3 55.9L143.8 70.4M159.7 23.5L171.6 41.6" fill="none"/>
+      <path d="M54 257V179.5L181.5 52H535" fill="none" stroke="#715b80" stroke-width="1.55"/>
+    </g>
+  </g>
+</svg>

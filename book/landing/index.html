@@ -1,0 +1,1303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>koel · hardware in Rust</title>
+<meta name="description" content="koel is an embedded DSL for describing digital circuits in Rust and generating Verilog.">
+<meta name="theme-color" content="#fbf8f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c2029" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+:root {
+  --paper: #fbf8f3;
+  --paper-2: #f2ede4;
+  --ink: #0b0b0c;
+  --ink-2: #48443e;
+  --ink-3: #77726a;
+  --rule: #0b0b0c;
+  --hair: #ddd6ca;
+  --red: #b3261e;
+  --red-hi: #962019;
+  --lav: #e3d5f4;
+  --lav-ink: #6b4f95;
+  --wire: #a8341f;
+  --wave-lilac: #7a5aa8;
+  --on-red: #fff;
+  --panel-v: #efe6f6;
+  --cells: url(cells.svg);
+  --gutter: clamp(16px, 3vw, 44px);
+  --max: 1440px;
+  --section: clamp(72px, 8vw, 112px);
+  color-scheme: light;
+}
+/* Dark theme: the logo's palette, ink #0e1116, cream #f2eee6, eye red #e5432e */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #1c2029;
+    --paper-2: #252a34;
+    --ink: #f2eee6;
+    --ink-2: #c9c4ba;
+    --ink-3: #9a958c;
+    --rule: #f2eee6;
+    --hair: #3a404c;
+    --red: #e5432e;
+    --red-hi: #f0604c;
+    --lav: #463c60;
+    --lav-ink: #b9a3e0;
+    --wire: #f07a63;
+    --wave-lilac: #a58bd6;
+    --on-red: #0e1116;
+    --panel-v: #272233;
+    --cells: url(cells-dark.svg);
+    color-scheme: dark;
+  }
+  .cta-art { opacity: .35; }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 17px/1.5 "IBM Plex Sans", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--lav); color: var(--ink); }
+a { color: inherit; text-underline-offset: 0.22em; text-decoration-thickness: 1px; }
+:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
+code, pre { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-ligatures: none; }
+.wrap { max-width: var(--max); margin: 0 auto; padding-inline: var(--gutter); }
+
+/* Nav */
+.nav { display: flex; align-items: center; height: 96px; border-bottom: 1.5px solid var(--rule); }
+.logo img { display: block; height: 44px; width: auto; }
+.nav nav { margin-left: auto; }
+.nav ul { display: flex; gap: clamp(20px, 3.5vw, 56px); margin: 0 0 0 auto; padding: 0; list-style: none; font-size: 17px; font-weight: 500; }
+.nav a { text-decoration: none; }
+.nav a:hover { text-decoration: underline; }
+.nav svg { width: 14px; height: 14px; margin-left: 4px; vertical-align: -1px; }
+
+/* Hero */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: clamp(32px, 5vw, 80px);
+  align-items: start;
+  padding-block: clamp(36px, 4.5vw, 64px) clamp(36px, 4vw, 56px);
+}
+.hero-copy { display: flex; flex-direction: column; padding-top: clamp(0px, 2.5vw, 40px); }
+h1 {
+  margin: 0;
+  font-size: clamp(3.25rem, 4.4vw, 4rem);
+  line-height: 1.02;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+.lede { margin: 28px 0 0; max-width: 34ch; font-size: clamp(19px, 1.6vw, 23px); line-height: 1.45; font-weight: 400; color: var(--ink-2); text-wrap: pretty; }
+.cta {
+  display: inline-flex; align-items: center; align-self: flex-start;
+  margin-top: 36px; height: 58px; padding: 0 30px;
+  background: var(--red); color: var(--on-red); text-decoration: none;
+  font: 500 clamp(17px, 1.4vw, 20px)/1 "IBM Plex Sans", sans-serif;
+  transition: background .2s;
+}
+.cta:hover { background: var(--red-hi); }
+.cta:active { transform: translateY(1px); }
+
+/* Background shapes: a faint schematic that bleeds off the page edges */
+main { overflow-x: clip; }
+.hero, .example { position: relative; isolation: isolate; }
+.cells { position: absolute; z-index: -1; pointer-events: none; width: min(40vw, 560px); aspect-ratio: 4 / 3; background: var(--cells) 0 0 / 100% 100% no-repeat; }
+.cells.hero-l { left: calc(50% - 50vw); top: 0; -webkit-mask-image: radial-gradient(ellipse 90% 95% at 0% 30%, #000 35%, transparent 80%); mask-image: radial-gradient(ellipse 90% 95% at 0% 30%, #000 35%, transparent 80%); }
+.cells.hero-r { right: calc(50% - 50vw); bottom: -60px; width: 200px; aspect-ratio: auto; height: 420px; background-size: 560px 420px; background-position: right top; -webkit-mask-image: radial-gradient(ellipse 75% 85% at 100% 45%, #000 30%, transparent 78%); mask-image: radial-gradient(ellipse 75% 85% at 100% 45%, #000 30%, transparent 78%); }
+.cells.ex-l { left: calc(50% - 50vw); top: -40px; background-position: 0 0; -webkit-mask-image: radial-gradient(ellipse 85% 90% at 0% 50%, #000 30%, transparent 78%); mask-image: radial-gradient(ellipse 85% 90% at 0% 50%, #000 30%, transparent 78%); }
+
+/* Pipeline figure: the loop bound in the code drives the register drawing */
+.pipe { margin: 0; min-width: 0; }
+.pipe-code { margin: 0 0 4px; padding-left: 16px; border-left: 1px solid var(--hair); overflow-x: auto; color: var(--ink-3); font-size: clamp(12.5px, 1.05vw, 14.5px); line-height: 1.6; }
+.pipe-code .kw { color: var(--ink-2); font-weight: 400; }
+.pipe-code .ty, .pipe-code .cm { color: inherit; }
+.bound { display: inline-block; min-width: 1ch; color: var(--red); font-weight: 600; }
+.reg-call { background: var(--lav); color: var(--ink); padding: 1px 3px; margin-inline: -3px; }
+.pipe-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.pipe-svg .wire { fill: none; stroke: var(--ink); stroke-width: 1.4; }
+.pipe-svg .reg rect { fill: var(--lav); stroke: var(--ink); stroke-width: 1.4; }
+.pipe-svg .reg path { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-linejoin: round; }
+.pipe-svg .reg.new rect, .pipe-svg .reg.new path { stroke: var(--red); stroke-width: 2.2; }
+.pipe-svg .reg text { font: 500 14px "IBM Plex Mono", monospace; fill: var(--ink); }
+.pipe-svg .brace { fill: none; stroke: var(--red); stroke-width: 1.4; }
+.pipe-svg .lbl { font: 400 15px "IBM Plex Mono", monospace; fill: var(--ink); }
+.pipe-svg .loop { font: 500 14px "IBM Plex Mono", monospace; fill: var(--red); }
+.pipe-svg .dot { fill: var(--ink); }
+.pipe-foot { display: flex; align-items: center; gap: 14px 28px; margin-top: 14px; flex-wrap: wrap; }
+.stepper { display: inline-flex; align-items: stretch; border: 1px solid var(--ink); font: 500 15px "IBM Plex Sans", sans-serif; }
+.stepper > span { display: grid; place-items: center; padding: 0 14px; }
+.stepper output { display: grid; place-items: center; min-width: 40px; border-inline: 1px solid var(--ink); font: 600 17px "IBM Plex Mono", monospace; color: var(--red); }
+.step { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-left: 1px solid var(--ink); background: none; color: var(--ink); cursor: pointer; transition: background .15s, color .15s; }
+.stepper output + .step { border-left: 0; }
+.step:hover:not([aria-disabled="true"]) { background: var(--ink); color: var(--paper); }
+.step[aria-disabled="true"] { color: var(--hair); cursor: default; }
+.step svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.pipe-foot p { flex: 1 1 260px; margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink-2); max-width: 52ch; }
+.pipe-foot code { font-size: .92em; }
+.bump { animation: bump 1s ease-out; }
+@keyframes bump { from { background: var(--lav); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .bump { animation: none; } }
+
+/* Sections */
+.features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-block: 0 clamp(48px, 5vw, 72px); border-top: 1px solid var(--hair); }
+.features > div { padding: clamp(28px, 3vw, 40px) 36px 0 0; }
+.features > div + div { border-left: 1px solid var(--hair); padding-left: 36px; }
+.features > div:last-child { padding-right: 0; }
+.fig { display: block; width: 100%; max-width: 380px; height: clamp(120px, 10vw, 150px); margin-bottom: 24px; overflow: visible; }
+.fig text { font: 400 14px "IBM Plex Mono", monospace; fill: var(--ink); }
+.fig .ink1 { fill: none; stroke: var(--ink); stroke-width: 1.3; }
+.fig .red1 { fill: none; stroke: var(--red); stroke-width: 1.4; }
+.fig .ghost { fill: none; stroke: var(--ink-3); stroke-width: 1.3; stroke-dasharray: 3 4; }
+.fig .adder { fill: var(--lav); stroke: var(--ink); stroke-width: 1.3; }
+.fig .opl { font: 500 22px "IBM Plex Sans", sans-serif; }
+.fig .miss circle { fill: var(--paper); stroke: var(--red); stroke-width: 1.6; }
+.fig .miss path { stroke: var(--red); stroke-width: 1.6; }
+.fig .reddot { fill: var(--red); }
+.fig.wide { max-width: 440px; }
+.fig .tagr { fill: var(--red); font-size: 13px; }
+.fig .val text { font-size: 13px; }
+.fig .val .hot { font-weight: 600; }
+.fig .hotbus { fill: var(--lav); }
+.fig .edge { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 2 4; }
+.fig .code-l text { font-size: 13px; }
+.fig .code-l .cap { font: 500 13px "IBM Plex Sans", sans-serif; fill: var(--ink-3); }
+.fig .code-l .k { fill: var(--ink-3); }
+.fig .code-l .nm { fill: var(--red); font-weight: 600; }
+.die-band { height: clamp(88px, 9vw, 140px); overflow: hidden; background: #1f1b19; }
+.die-band img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 38%; }
+.w-red { fill: none; stroke: var(--wire); stroke-width: 2; }
+.bubble { fill: var(--lav); stroke: var(--wire); stroke-width: 1.8; }
+.tag { font: 500 17px "IBM Plex Sans", sans-serif; fill: var(--wire); }
+.regbox { fill: var(--lav); stroke: var(--wire); stroke-width: 2; }
+.block .lbl { font: 400 19px "IBM Plex Mono", monospace; fill: var(--ink); }
+.block .lbl.strong { font: 500 19px "IBM Plex Sans", sans-serif; }
+h2 { margin: 0; font: 600 21px/1.25 "IBM Plex Sans", sans-serif; letter-spacing: -0.005em; }
+.features p { margin: 8px 0 0; font-size: 16px; line-height: 1.55; color: var(--ink-2); max-width: 40ch; }
+.features code { font-size: 0.88em; white-space: nowrap; }
+
+.example { padding-block: var(--section); }
+.ex-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 460px); gap: 40px; align-items: center; }
+.block { display: block; width: 100%; height: auto; }
+h3 { margin: 0 0 12px; font: 500 clamp(34px, 3.8vw, 56px)/1.08 "IBM Plex Sans", sans-serif; letter-spacing: -0.02em; }
+.ex-head p { margin: 0; color: var(--ink-2); max-width: 68ch; font-size: clamp(18px, 1.6vw, 22px); text-wrap: pretty; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 40px; border: 1.5px solid var(--rule); }
+.pair figure + figure { border-left: 1.5px solid var(--rule); }
+.ex-bar { display: flex; align-items: center; gap: 24px; margin-bottom: 40px; border-bottom: 1px solid var(--hair); }
+.tabs { display: flex; gap: clamp(20px, 3vw, 40px); overflow-x: auto; scrollbar-width: none; }
+.tab { position: relative; padding: 0 0 14px; border: 0; background: none; color: var(--ink-3); font: 500 17px "IBM Plex Sans", sans-serif; white-space: nowrap; cursor: pointer; transition: color .2s; }
+.tab:hover { color: var(--ink); }
+.tab[aria-current] { color: var(--ink); }
+.tab[aria-current]::after { content: ""; position: absolute; inset: auto 0 -1px; height: 3px; background: var(--red); }
+.arrows { display: flex; gap: 8px; margin: 0 0 10px auto; }
+.arrow { display: grid; place-items: center; width: 40px; height: 40px; border: 1.5px solid var(--rule); background: none; color: var(--ink); cursor: pointer; transition: background .2s, color .2s; }
+.arrow:hover { background: var(--ink); color: var(--paper); }
+.arrow svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.track { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; gap: var(--gutter); overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none; }
+.track::-webkit-scrollbar, .tabs::-webkit-scrollbar { display: none; }
+.slide { scroll-snap-align: start; min-width: 0; }
+.ex-head code { font-size: .9em; }
+.block .lbl.small, .block .small text { font-size: 16px; }
+.code { display: grid; grid-template-columns: auto minmax(0, 1fr); height: calc(18 * 1.75em + 44px); overflow: auto; font-size: clamp(13px, 1.1vw, 15px); line-height: 1.75; }
+.code pre { margin: 0; padding: 22px 22px 22px 14px; }
+.code .ln { padding-inline: 20px 0; text-align: right; color: var(--ink-3); opacity: .6; user-select: none; }
+@media (prefers-reduced-motion: reduce) { .track { scroll-behavior: auto; } }
+figure { margin: 0; min-width: 0; }
+figcaption { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 22px; border-bottom: 1.5px solid var(--rule); background: var(--paper-2); font: 500 16px "IBM Plex Mono", monospace; }
+figcaption span { color: var(--ink-3); font-weight: 400; font-size: 14px; }
+.pair figure:last-child { background: var(--panel-v); }
+.kw { color: var(--red); font-weight: 600; } .ty { color: var(--lav-ink); } .cm { color: var(--ink-3); }
+
+.explore { padding-block: var(--section); border-top: 1.5px solid var(--rule); }
+.explore h3 { margin-bottom: 56px; }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.card { display: block; padding-inline: 0 32px; text-decoration: none; }
+.card + .card { border-left: 1px solid var(--rule); padding-left: 32px; }
+.card:last-child { padding-right: 0; }
+.diagram { display: block; width: 100%; height: clamp(160px, 14vw, 210px); margin-bottom: 36px; }
+.diagram .wire { fill: none; stroke: var(--wire); stroke-width: 2; }
+.diagram .part { fill: var(--lav); stroke: var(--ink); stroke-width: 1.5; }
+.diagram .grid { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 3 4; opacity: .6; }
+.diagram .wave { fill: none; stroke-width: 2.2; }
+.diagram .wave.red { stroke: var(--wire); } .diagram .wave.lilac { stroke: var(--wave-lilac); }
+.diagram .lbl { font: 400 17px "IBM Plex Mono", monospace; fill: var(--ink); }
+.diagram .big { font-size: 30px; }
+.card h4 { display: flex; align-items: center; gap: 14px; margin: 0; padding-bottom: 18px; border-bottom: 1px solid var(--rule); font: 600 clamp(24px, 2.1vw, 30px)/1.15 "IBM Plex Sans", sans-serif; letter-spacing: -0.01em; }
+.go { width: 22px; height: 22px; fill: none; stroke: var(--red); stroke-width: 1.8; transition: transform .2s cubic-bezier(0.16, 1, 0.3, 1); }
+.card:hover .go { transform: translate(3px, -3px); }
+.card:hover h4 { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 0.18em; }
+.card p { margin: 16px 0 0; font: 400 16px/1.55 "IBM Plex Sans", sans-serif; color: var(--ink-2); max-width: 40ch; }
+
+.finale { position: relative; overflow: hidden; background: var(--lav); }
+.cta-copy { position: relative; z-index: 1; padding-block: clamp(56px, 6vw, 80px); }
+.finale h3 { margin: 0 0 36px; }
+.guide { display: inline-flex; align-items: center; gap: 14px; height: 56px; padding: 0 26px; background: var(--red); color: var(--on-red); text-decoration: none; font: 500 clamp(17px, 1.4vw, 20px)/1 "IBM Plex Sans", sans-serif; transition: background .2s; }
+.guide:hover { background: var(--red-hi); }
+.guide svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.cta-art { position: absolute; right: 0; bottom: 0; width: min(46vw, 640px); height: 100%; object-fit: cover; object-position: left bottom; }
+
+footer.wrap { display: flex; align-items: center; gap: 32px; padding-block: 28px 36px; border-top: 1.5px solid var(--rule); margin-top: 40px; }
+footer img { display: block; height: 40px; width: auto; }
+footer ul { display: flex; gap: clamp(24px, 4vw, 56px); margin: 0 0 0 auto; padding: 0; list-style: none; font: 500 17px "IBM Plex Sans", sans-serif; }
+footer a { text-decoration: none; }
+footer a:hover { text-decoration: underline; }
+footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1px; }
+
+@media (max-width: 960px) {
+  .desk { display: none; }
+  .hero { grid-template-columns: minmax(0, 1fr); }
+  .pipe { max-width: 640px; }
+  .features { grid-template-columns: minmax(0, 1fr); }
+  .features > div, .features > div + div { border-left: 0; padding: 32px 0 0; }
+  .features > div + div { border-top: 1px solid var(--hair); margin-top: 32px; }
+  .cards { grid-template-columns: minmax(0, 1fr); }
+  .card, .card + .card { padding: 32px 0 40px; border-left: 0; border-top: 1px solid var(--rule); }
+  .card:first-child { border-top: 0; padding-top: 0; }
+  .diagram { max-width: 460px; }
+  .cta-art { width: 70%; opacity: .45; }
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  .ex-head { grid-template-columns: minmax(0, 1fr); }
+  .pair figure + figure { border-left: 0; border-top: 1.5px solid var(--rule); }
+}
+@media (max-width: 600px) {
+  .nav { height: 76px; }
+  .logo img { height: 34px; }
+  .nav ul { font-size: 15px; gap: 18px; }
+  .nav li.gh { display: none; }
+  .cells { width: 80vw; }
+  .cells.hero-r, .cells.ex-l { display: none; }
+  .arrows { display: none; }
+  footer { flex-wrap: wrap; }
+  footer ul { margin-left: 0; font-size: 15px; }
+}
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <div class="nav">
+    <a class="logo" href="./"><picture><source srcset="logo.svg" media="(prefers-color-scheme: dark)"><img src="logo-ink.svg" alt="koel" width="152" height="44"></picture></a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="docs/">Documentation</a></li>
+        <li><a href="docs/examples/adder.html">Examples</a></li>
+        <li class="gh"><a href="https://github.com/justanotherbyte/koel">GitHub<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 11 11 3M5 3h6v6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="wrap hero" aria-labelledby="h1">
+    <div class="cells hero-l" aria-hidden="true"></div>
+    <div class="cells hero-r" aria-hidden="true"></div>
+    <div class="hero-copy">
+      <h1 id="h1">Design hardware <br class="desk">in&nbsp;Rust.</h1>
+      <p class="lede">Describe digital circuits with Rust types, loops, and functions. Test them in Rust and generate Verilog or SystemVerilog.</p>
+      <a class="cta" href="docs/getting-started.html">Build your first circuit →</a>
+    </div>
+    <figure class="pipe">
+<pre class="pipe-code" aria-label="Koel source for a register pipeline"><code><span class="cm">#[koel::module]</span>
+<span class="kw">pub fn</span> pipeline(clk: <span class="ty">Clock</span>, d: <span class="ty">Signal</span>&lt;8&gt;)
+    -&gt; <span class="ty">Signal</span>&lt;8&gt; {
+    <span class="kw">let</span> spec = <span class="ty">RegSpec</span>::new(clk);
+    <span class="kw">let mut</span> q = d;
+    <span class="kw">for</span> _ <span class="kw">in</span> 0..<span class="bound" data-n>3</span> {
+        q = <span class="reg-call">reg</span>(&amp;spec, q);
+    }
+    q
+}</code></pre>
+      <svg class="pipe-svg" viewBox="0 0 640 214" role="img" aria-labelledby="pipe-cap"></svg>
+      <div class="pipe-foot">
+        <div class="stepper" role="group" aria-labelledby="stages-l">
+          <span id="stages-l">Stages</span>
+          <button type="button" class="step" data-d="-1" aria-label="Remove a stage"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
+          <output data-n>3</output>
+          <button type="button" class="step" data-d="1" aria-label="Add a stage"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg></button>
+        </div>
+        <p id="pipe-cap" aria-live="polite">The loop runs <span data-n>3</span> times and each pass calls <code>reg</code>, so the circuit has <span data-n>3</span> registers and <code>out</code> is <code>d</code> delayed by <span data-n>3</span> clocks.</p>
+      </div>
+    </figure>
+  </section>
+
+  <section class="wrap features" aria-label="Features">
+    <div>
+      <svg class="fig" viewBox="0 0 330 150" aria-hidden="true">
+        <g class="sig-l"><text x="0" y="51">a</text><text x="0" y="109">b</text></g>
+        <path class="ink1" d="M22 46H196M22 104H170"/>
+        <path class="ink1" d="M78 54L90 38M78 112L90 96"/>
+        <g class="val"><text x="96" y="34">8</text><text x="96" y="92">4</text></g>
+        <path class="adder" d="M196 30L252 56V94L196 120V84L206 75L196 66Z"/>
+        <text class="opl" x="230" y="80" text-anchor="middle">+</text>
+        <path class="ghost" d="M252 75H318"/>
+        <g class="miss"><circle cx="183" cy="104" r="10"/><path d="M177 98l12 12M189 98l-12 12"/></g>
+        <text class="tagr" x="183" y="142" text-anchor="middle">8 ≠ 4</text>
+      </svg>
+      <h2>Typed widths</h2>
+      <p>With <code>a: Signal&lt;8&gt;</code> and <code>b: Signal&lt;4&gt;</code>, <code>a + b</code> does not compile. Widen first: <code>a + b.zext::&lt;8&gt;()</code>.</p>
+    </div>
+    <div>
+      <svg class="fig" viewBox="0 0 330 150" aria-hidden="true">
+        <g class="code-l">
+          <text x="0" y="24" class="cap">Rust</text>
+          <text x="0" y="62"><tspan class="k">let</tspan> <tspan class="nm">count</tspan> = reg_fb(…);</text>
+          <text x="0" y="112"><tspan class="k">let</tspan> <tspan class="nm">next</tspan> = mux(…);</text>
+          <text x="196" y="24" class="cap">Verilog</text>
+          <text x="196" y="62"><tspan class="k">reg</tspan> [7:0] <tspan class="nm">count</tspan>;</text>
+          <text x="196" y="112"><tspan class="k">wire</tspan> [1:0] <tspan class="nm">next</tspan>;</text>
+        </g>
+        <path class="red1" d="M51 47C110 30 234 30 293 47M47 97C110 80 234 80 297 97"/><g class="reddot"><circle cx="51" cy="47" r="2.4"/><circle cx="293" cy="47" r="2.4"/><circle cx="47" cy="97" r="2.4"/><circle cx="297" cy="97" r="2.4"/></g>
+      </svg>
+      <h2>Readable Verilog</h2>
+      <p>Each <code>let</code> becomes a named <code>wire</code> or <code>reg</code>, so the generated Verilog uses the names from your Rust.</p>
+    </div>
+    <div>
+      <svg class="fig wide" viewBox="0 0 435 150" aria-hidden="true">
+        <g class="sig-l"><text x="0" y="35">clk</text><text x="0" y="85">d</text><text x="0" y="131">out</text></g>
+        <path class="edge" d="M98 14V142M156 14V142M214 14V142M272 14V142M330 14V142M388 14V142"/>
+        <path class="hotbus" d="M40 80L44 69H97L101 80L97 91H44Z"/><path class="hotbus" d="M217 126L221 115H271L275 126L271 137H221Z"/>
+        <path class="ink1" d="M40 41H98V19H127.0V41H156V19H185.0V41H214V19H243.0V41H272V19H301.0V41H330V19H359.0V41H388V19H417.0V41H431.5"/>
+        <path class="ink1" d="M40 80L44 69H97L101 80L97 91H44ZM101 80L105 69H155L159 80L155 91H105ZM159 80L163 69H213L217 80L213 91H163ZM217 80L221 69H271L275 80L271 91H221ZM275 80L279 69H329L333 80L329 91H279ZM333 80L337 69H387L391 80L387 91H337Z"/>
+        <path class="ink1" d="M40 126L44 115H97L101 126L97 137H44ZM101 126L105 115H155L159 126L155 137H105ZM159 126L163 115H213L217 126L213 137H163ZM217 126L221 115H271L275 126L271 137H221ZM275 126L279 115H329L333 126L329 137H279ZM333 126L337 115H387L391 126L387 137H337ZM391 126L395 115H427.5L431.5 126L427.5 137H395Z"/>
+        <g class="val"><text x="70.5" y="85" text-anchor="middle" class="hot">3</text><text x="130.0" y="85" text-anchor="middle">7</text><text x="188.0" y="85" text-anchor="middle">1</text><text x="246.0" y="85" text-anchor="middle">4</text><text x="304.0" y="85" text-anchor="middle">0</text><text x="362.0" y="85" text-anchor="middle">0</text><text x="70.5" y="131" text-anchor="middle">0</text><text x="130.0" y="131" text-anchor="middle">0</text><text x="188.0" y="131" text-anchor="middle">0</text><text x="246.0" y="131" text-anchor="middle" class="hot">3</text><text x="304.0" y="131" text-anchor="middle">7</text><text x="362.0" y="131" text-anchor="middle">1</text><text x="411.25" y="131" text-anchor="middle">4</text></g>
+        <path class="red1" d="M101 6H153M106 2L101 6L106 10M148 2L153 6L148 10"/>
+        <text class="tagr" x="127.0" y="0" text-anchor="middle">T</text>
+      </svg>
+      <h2>Tested in Rust</h2>
+      <p><code>Dut</code> steps the circuit one clock edge at a time in a <code>#[test]</code>. This trace comes from <code>examples/pipeline.rs</code>: <code>out</code> repeats <code>d</code> three clocks later.</p>
+    </div>
+  </section>
+
+  <div class="die-band" aria-hidden="true"><img src="die.svg" alt="" width="920" height="786" loading="lazy"></div>
+
+<!-- examples -->
+  <section class="wrap example" aria-roledescription="carousel" aria-label="Examples">
+    <div class="cells ex-l" aria-hidden="true"></div>
+    <div class="ex-bar">
+      <div class="tabs"><button type="button" class="tab" aria-controls="ex-counter" aria-current="true">8-bit counter</button>
+<button type="button" class="tab" aria-controls="ex-memory">Memory</button>
+<button type="button" class="tab" aria-controls="ex-fsm">FSM</button>
+<button type="button" class="tab" aria-controls="ex-systolic">Systolic array</button></div>
+      <div class="arrows">
+        <button type="button" class="arrow" data-step="-1" aria-label="Previous example"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4 6 10l6 6"/></svg></button>
+        <button type="button" class="arrow" data-step="1" aria-label="Next example"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 4 6 6-6 6"/></svg></button>
+      </div>
+    </div>
+    <div class="track">
+    <div class="slide" id="ex-counter" role="group" aria-roledescription="slide" aria-label="1 of 4: An 8-bit counter in Rust">
+      <div class="ex-head">
+        <div>
+          <h3>An 8-bit counter in Rust</h3>
+          <p>Compare the koel module with its generated Verilog.</p>
+        </div>
+        <svg class="block" viewBox="0 0 520 170" role="img" aria-label="Block diagram: an 8-bit register clocked by clk drives count, and count plus one feeds back into the register."><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10" fill="none" style="stroke: var(--wire)" stroke-width="1.6"/></marker></defs>
+  <g class="w-red" marker-end="url(#ah)"><path d="M52 34H128"/><path d="M320 44H438"/><path d="M392 44V130H264"/><path d="M218 130H100V58H128"/></g>
+  <rect class="regbox" x="130" y="18" width="190" height="52"/>
+  <path class="w-red" d="M130 26L148 34L130 42"/>
+  <circle class="bubble" cx="241" cy="130" r="23"/>
+  <text class="lbl" x="0" y="40">clk</text><text class="lbl" x="452" y="50">count</text>
+  <text class="lbl strong" x="225" y="50" text-anchor="middle">Reg × 8</text>
+  <text class="lbl strong" x="241" y="136" text-anchor="middle">+1</text>
+  <text class="tag" x="378" y="30" text-anchor="middle">8 bit</text>
+        </svg>
+      </div>
+      <div class="pair">
+        <figure><figcaption>counter.rs <span>Rust</span></figcaption><div class="code" tabindex="0" aria-label="counter.rs"><pre class="ln" aria-hidden="true">1
+2
+3
+4
+5
+6</pre><pre><code><span class="cm">#[koel::module]</span>
+<span class="kw">pub</span> <span class="kw">fn</span> counter(clk: <span class="ty">Clock</span>, rst: <span class="ty">Reset</span>, en: <span class="ty">Signal</span>&lt;1&gt;) -&gt; <span class="ty">Signal</span>&lt;8&gt; {
+    <span class="kw">let</span> spec = <span class="ty">RegSpec</span>::new(clk).reset(rst);
+    <span class="kw">let</span> count = reg_fb::&lt;8&gt;(&amp;spec, |q| q + constant(1)).enable(en);
+    count
+}</code></pre></div></figure>
+        <figure><figcaption>counter.v <span>Verilog-2001</span></figcaption><div class="code" tabindex="0" aria-label="counter.v"><pre class="ln" aria-hidden="true">1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16</pre><pre><code><span class="kw">module</span> counter (
+  <span class="kw">input</span> <span class="kw">wire</span> [0:0] clk,
+  <span class="kw">input</span> <span class="kw">wire</span> [0:0] rst,
+  <span class="kw">input</span> <span class="kw">wire</span> [0:0] en,
+  <span class="kw">output</span> <span class="kw">wire</span> [7:0] out
+);
+  <span class="kw">reg</span> [7:0] count;
+  <span class="kw">wire</span> [7:0] _t0;
+  <span class="kw">wire</span> [7:0] _t1;
+  <span class="kw">assign</span> _t0 = 8&#x27;d1;
+  <span class="kw">assign</span> _t1 = count + _t0;
+  <span class="kw">assign</span> out = count;
+  <span class="kw">always</span> @(<span class="kw">posedge</span> clk) <span class="kw">begin</span>
+    <span class="kw">if</span> (rst) count &lt;= 8&#x27;d0; <span class="kw">else</span> <span class="kw">if</span> (en) count &lt;= _t1;
+  <span class="kw">end</span>
+<span class="kw">endmodule</span></code></pre></div></figure>
+      </div>
+    </div>
+<div class="slide" id="ex-memory" role="group" aria-roledescription="slide" aria-label="2 of 4: A 4-word memory in Rust" inert>
+      <div class="ex-head">
+        <div>
+          <h3>A 4-word memory in Rust</h3>
+          <p>Four 8-bit registers, each with its own write enable, read through a mux tree.</p>
+        </div>
+        <svg class="block" viewBox="0 0 520 170" role="img" aria-label="Block diagram: wdata fans out to four 8-bit words, and a mux selected by raddr picks one as rdata.">
+  <path class="w-red" d="M84 85H104M104 24V146"/>
+  <g class="w-red" marker-end="url(#ah)"><path d="M104 24H138"/><path d="M104 64H138"/><path d="M104 106H138"/><path d="M104 146H138"/><path d="M380 85H438"/></g>
+  <g class="w-red"><path d="M260 24H318"/><path d="M260 64H318"/><path d="M260 106H318"/><path d="M260 146H318"/></g>
+  <g class="regbox"><rect x="140" y="10" width="120" height="28"/><rect x="140" y="50" width="120" height="28"/><rect x="140" y="92" width="120" height="28"/><rect x="140" y="132" width="120" height="28"/></g>
+  <path class="regbox" d="M320 4L378 30V140L320 166Z"/>
+  <g class="lbl small"><text x="200" y="30" text-anchor="middle">mem_0</text><text x="200" y="70" text-anchor="middle">mem_1</text><text x="200" y="112" text-anchor="middle">mem_2</text><text x="200" y="152" text-anchor="middle">mem_3</text></g>
+  <text class="lbl" x="0" y="91">wdata</text><text class="lbl" x="452" y="91">rdata</text>
+  <text class="tag" x="349" y="190" text-anchor="middle">raddr</text><path class="w-red" d="M349 172V154"/>
+        </svg>
+      </div>
+      <div class="pair">
+        <figure><figcaption>memory.rs <span>Rust</span></figcaption><div class="code" tabindex="0" aria-label="memory.rs"><pre class="ln" aria-hidden="true">1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11</pre><pre><code><span class="cm">#[koel::module]</span>
+<span class="kw">pub</span> <span class="kw">fn</span> memory(clk: <span class="ty">Clock</span>, we: <span class="ty">Signal</span>&lt;1&gt;, waddr: <span class="ty">Signal</span>&lt;2&gt;, wdata: <span class="ty">Signal</span>&lt;8&gt;, raddr: <span class="ty">Signal</span>&lt;2&gt;) -&gt; <span class="ty">Signal</span>&lt;8&gt; {
+    <span class="kw">let</span> spec = <span class="ty">RegSpec</span>::new(clk);
+    <span class="kw">let</span> words: <span class="ty">Vec</span>&lt;<span class="ty">Signal</span>&lt;8&gt;&gt; = (0..4)
+        .map(|i| reg(&amp;spec, wdata).enable(we &amp; waddr.eq(constant(i))).named(&amp;format!(&quot;mem_{i}&quot;)))
+        .collect();
+    <span class="kw">let</span> lo = mux(raddr.bit(0), words[1], words[0]);
+    <span class="kw">let</span> hi = mux(raddr.bit(0), words[3], words[2]);
+    <span class="kw">let</span> rdata = mux(raddr.bit(1), hi, lo);
+    rdata
+}</code></pre></div></figure>
+        <figure><figcaption>memory.v <span>Verilog-2001</span></figcaption><div class="code" tabindex="0" aria-label="memory.v"><pre class="ln" aria-hidden="true">1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54</pre><pre><code><span class="kw">module</span> memory (
+  <span class="kw">input</span> <span class="kw">wire</span> [0:0] clk,
+  <span class="kw">input</span> <span class="kw">wire</span> [0:0] we,
+  <span class="kw">input</span> <span class="kw">wire</span> [1:0] waddr,
+  <span class="kw">input</span> <span class="kw">wire</span> [7:0] wdata,
+  <span class="kw">input</span> <span class="kw">wire</span> [1:0] raddr,
+  <span class="kw">output</span> <span class="kw">wire</span> [7:0] out
+);
+  <span class="kw">reg</span> [7:0] mem_0;
+  <span class="kw">wire</span> [1:0] _t0;
+  <span class="kw">wire</span> [0:0] _t1;
+  <span class="kw">wire</span> [0:0] _t2;
+  <span class="kw">reg</span> [7:0] mem_1;
+  <span class="kw">wire</span> [1:0] _t3;
+  <span class="kw">wire</span> [0:0] _t4;
+  <span class="kw">wire</span> [0:0] _t5;
+  <span class="kw">reg</span> [7:0] mem_2;
+  <span class="kw">wire</span> [1:0] _t6;
+  <span class="kw">wire</span> [0:0] _t7;
+  <span class="kw">wire</span> [0:0] _t8;
+  <span class="kw">reg</span> [7:0] mem_3;
+  <span class="kw">wire</span> [1:0] _t9;
+  <span class="kw">wire</span> [0:0] _t10;
+  <span class="kw">wire</span> [0:0] _t11;
+  <span class="kw">wire</span> [0:0] _t12;
+  <span class="kw">wire</span> [7:0] lo;
+  <span class="kw">wire</span> [7:0] hi;
+  <span class="kw">wire</span> [0:0] _t13;
+  <span class="kw">wire</span> [7:0] rdata;
+  <span class="kw">assign</span> _t0 = 2&#x27;d0;
+  <span class="kw">assign</span> _t1 = waddr == _t0;
+  <span class="kw">assign</span> _t2 = we &amp; _t1;
+  <span class="kw">assign</span> _t3 = 2&#x27;d1;
+  <span class="kw">assign</span> _t4 = waddr == _t3;
+  <span class="kw">assign</span> _t5 = we &amp; _t4;
+  <span class="kw">assign</span> _t6 = 2&#x27;d2;
+  <span class="kw">assign</span> _t7 = waddr == _t6;
+  <span class="kw">assign</span> _t8 = we &amp; _t7;
+  <span class="kw">assign</span> _t9 = 2&#x27;d3;
+  <span class="kw">assign</span> _t10 = waddr == _t9;
+  <span class="kw">assign</span> _t11 = we &amp; _t10;
+  <span class="kw">assign</span> _t12 = raddr[0:0];
+  <span class="kw">assign</span> lo = _t12 ? mem_1 : mem_0;
+  <span class="kw">assign</span> hi = _t12 ? mem_3 : mem_2;
+  <span class="kw">assign</span> _t13 = raddr[1:1];
+  <span class="kw">assign</span> rdata = _t13 ? hi : lo;
+  <span class="kw">assign</span> out = rdata;
+  <span class="kw">always</span> @(<span class="kw">posedge</span> clk) <span class="kw">begin</span>
+    <span class="kw">if</span> (_t2) mem_0 &lt;= wdata;
+    <span class="kw">if</span> (_t5) mem_1 &lt;= wdata;
+    <span class="kw">if</span> (_t8) mem_2 &lt;= wdata;
+    <span class="kw">if</span> (_t11) mem_3 &lt;= wdata;
+  <span class="kw">end</span>
+<span class="kw">endmodule</span></code></pre></div></figure>
+      </div>
+    </div>
+<div class="slide" id="ex-fsm" role="group" aria-roledescription="slide" aria-label="3 of 4: A traffic-light FSM in Rust" inert>
+      <div class="ex-head">
+        <div>
+          <h3>A traffic-light FSM in Rust</h3>
+          <p>Red until <code>go</code>, then green for one cycle, yellow for one, and back to red.</p>
+        </div>
+        <svg class="block" viewBox="0 0 520 170" role="img" aria-label="State diagram: red moves to green on go, green to yellow, yellow back to red; red holds while go is low.">
+  <g class="w-red" marker-end="url(#ah)"><path d="M112 58Q175 18 236 58"/><path d="M296 85H394"/><path d="M406 110Q260 196 114 110"/><path d="M60 64C30 4 110 -6 98 52"/></g>
+  <g class="bubble"><circle cx="86" cy="85" r="34"/><circle cx="262" cy="85" r="34"/><circle cx="430" cy="85" r="34"/></g>
+  <g class="lbl strong small"><text x="86" y="90" text-anchor="middle">red</text><text x="262" y="91" text-anchor="middle">green</text><text x="430" y="91" text-anchor="middle">yellow</text></g>
+  <text class="tag" x="175" y="26" text-anchor="middle">go</text><text class="tag" x="14" y="16">!go</text>
+        </svg>
+      </div>
+      <div class="pair">
+        <figure><figcaption>fsm.rs <span>Rust</span></figcaption><div class="code" tabindex="0" aria-label="fsm.rs"><pre class="ln" aria-hidden="true">1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20</pre><pre><code><span class="kw">pub</span> <span class="kw">const</span> RED: <span class="ty">u64</span> = 0;
+<span class="kw">pub</span> <span class="kw">const</span> GREEN: <span class="ty">u64</span> = 1;
+<span class="kw">pub</span> <span class="kw">const</span> YELLOW: <span class="ty">u64</span> = 2;
+
+<span class="cm">#[koel::module]</span>
+<span class="kw">pub</span> <span class="kw">fn</span> fsm(clk: <span class="ty">Clock</span>, rst: <span class="ty">Reset</span>, go: <span class="ty">Signal</span>&lt;1&gt;) -&gt; (<span class="ty">Signal</span>&lt;1&gt;, <span class="ty">Signal</span>&lt;1&gt;, <span class="ty">Signal</span>&lt;1&gt;) {
+    <span class="kw">let</span> spec = <span class="ty">RegSpec</span>::new(clk).reset(rst);
+    <span class="kw">let</span> state = <span class="ty">Reg</span>::&lt;2&gt;::new(&amp;spec).reset_to(RED);
+    <span class="kw">let</span> s = state.q();
+    <span class="kw">let</span> red = s.eq(constant(RED));
+    <span class="kw">let</span> green = s.eq(constant(GREEN));
+    <span class="kw">let</span> yellow = s.eq(constant(YELLOW));
+    <span class="kw">let</span> next = mux(
+        red &amp; go,
+        constant(GREEN),
+        mux(green, constant(YELLOW), mux(yellow, constant(RED), s)),
+    );
+    state.assign(next);
+    (red, yellow, green)
+}</code></pre></div></figure>
+        <figure><figcaption>fsm.v <span>Verilog-2001</span></figcaption><div class="code" tabindex="0" aria-label="fsm.v"><pre class="ln" aria-hidden="true">1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36</pre><pre><code><span class="kw">module</span> fsm (
+  <span class="kw">input</span> <span class="kw">wire</span> [0:0] clk,
+  <span class="kw">input</span> <span class="kw">wire</span> [0:0] rst,
+  <span class="kw">input</span> <span class="kw">wire</span> [0:0] go,
+  <span class="kw">output</span> <span class="kw">wire</span> [0:0] red,
+  <span class="kw">output</span> <span class="kw">wire</span> [0:0] yellow,
+  <span class="kw">output</span> <span class="kw">wire</span> [0:0] green
+);
+  <span class="kw">reg</span> [1:0] s;
+  <span class="kw">wire</span> [1:0] _t0;
+  <span class="kw">wire</span> [0:0] red_1;
+  <span class="kw">wire</span> [1:0] _t1;
+  <span class="kw">wire</span> [0:0] green_1;
+  <span class="kw">wire</span> [1:0] _t2;
+  <span class="kw">wire</span> [0:0] yellow_1;
+  <span class="kw">wire</span> [0:0] _t3;
+  <span class="kw">wire</span> [1:0] _t4;
+  <span class="kw">wire</span> [1:0] _t5;
+  <span class="kw">wire</span> [1:0] next;
+  <span class="kw">assign</span> _t0 = 2&#x27;d0;
+  <span class="kw">assign</span> red_1 = s == _t0;
+  <span class="kw">assign</span> _t1 = 2&#x27;d1;
+  <span class="kw">assign</span> green_1 = s == _t1;
+  <span class="kw">assign</span> _t2 = 2&#x27;d2;
+  <span class="kw">assign</span> yellow_1 = s == _t2;
+  <span class="kw">assign</span> _t3 = red_1 &amp; go;
+  <span class="kw">assign</span> _t4 = yellow_1 ? _t0 : s;
+  <span class="kw">assign</span> _t5 = green_1 ? _t2 : _t4;
+  <span class="kw">assign</span> next = _t3 ? _t1 : _t5;
+  <span class="kw">assign</span> red = red_1;
+  <span class="kw">assign</span> yellow = yellow_1;
+  <span class="kw">assign</span> green = green_1;
+  <span class="kw">always</span> @(<span class="kw">posedge</span> clk) <span class="kw">begin</span>
+    <span class="kw">if</span> (rst) s &lt;= 2&#x27;d0; <span class="kw">else</span> s &lt;= next;
+  <span class="kw">end</span>
+<span class="kw">endmodule</span></code></pre></div></figure>
+      </div>
+    </div>
+<div class="slide" id="ex-systolic" role="group" aria-roledescription="slide" aria-label="4 of 4: A 2×2 systolic array in Rust" inert>
+      <div class="ex-head">
+        <div>
+          <h3>A 2×2 systolic array in Rust</h3>
+          <p>Each cell multiplies with a shift-and-add loop that Rust unrolls, then accumulates.</p>
+        </div>
+        <svg class="block" viewBox="0 0 520 170" role="img" aria-label="Block diagram: a 2 by 2 grid of processing elements; a0 and a1 enter from the left, b0 and b1 from the top, and operands move right and down each clock.">
+  <g class="w-red" marker-end="url(#ah)"><path d="M215 18V32"/><path d="M335 18V32"/><path d="M134 56H178"/><path d="M134 138H178"/><path d="M250 56H298"/><path d="M250 138H298"/><path d="M215 78V114"/><path d="M335 78V114"/></g>
+  <g class="regbox"><rect x="180" y="34" width="70" height="44"/><rect x="300" y="34" width="70" height="44"/><rect x="180" y="116" width="70" height="44"/><rect x="300" y="116" width="70" height="44"/></g>
+  <g class="lbl strong"><text x="215" y="62" text-anchor="middle">PE</text><text x="335" y="62" text-anchor="middle">PE</text><text x="215" y="144" text-anchor="middle">PE</text><text x="335" y="144" text-anchor="middle">PE</text></g>
+  <g class="lbl"><text x="96" y="62">a0</text><text x="96" y="144">a1</text><text x="203" y="12">b0</text><text x="323" y="12">b1</text></g>
+  <text class="tag" x="400" y="103">acc += a × b</text>
+        </svg>
+      </div>
+      <div class="pair">
+        <figure><figcaption>systolic.rs <span>Rust</span></figcaption><div class="code" tabindex="0" aria-label="systolic.rs"><pre class="ln" aria-hidden="true">1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37</pre><pre><code><span class="cm">/// a × b by shift and add. A plain Rust loop, unrolled while the circuit is built.</span>
+<span class="kw">fn</span> mul(a: <span class="ty">Signal</span>&lt;4&gt;, b: <span class="ty">Signal</span>&lt;4&gt;) -&gt; <span class="ty">Signal</span>&lt;16&gt; {
+    <span class="kw">let</span> <span class="kw">mut</span> shifted = a.zext::&lt;16&gt;();
+    <span class="kw">let</span> <span class="kw">mut</span> sum = constant::&lt;16&gt;(0);
+    <span class="kw">for</span> i <span class="kw">in</span> 0..4 {
+        sum = sum + mux(b.bit(i), shifted, constant(0));
+        shifted = shifted + shifted;
+    }
+    sum
+}
+
+<span class="cm">/// One processing element: an accumulator fed by the product of its operands.</span>
+<span class="kw">fn</span> pe(spec: &amp;<span class="ty">RegSpec</span>, a: <span class="ty">Signal</span>&lt;4&gt;, b: <span class="ty">Signal</span>&lt;4&gt;) -&gt; <span class="ty">Signal</span>&lt;16&gt; {
+    reg_fb::&lt;16&gt;(spec, |acc| acc + mul(a, b))
+}
+
+<span class="cm">#[koel::module]</span>
+<span class="kw">pub</span> <span class="kw">fn</span> systolic(
+    clk: <span class="ty">Clock</span>,
+    rst: <span class="ty">Reset</span>,
+    a0: <span class="ty">Signal</span>&lt;4&gt;,
+    a1: <span class="ty">Signal</span>&lt;4&gt;,
+    b0: <span class="ty">Signal</span>&lt;4&gt;,
+    b1: <span class="ty">Signal</span>&lt;4&gt;,
+) -&gt; (<span class="ty">Signal</span>&lt;16&gt;, <span class="ty">Signal</span>&lt;16&gt;, <span class="ty">Signal</span>&lt;16&gt;, <span class="ty">Signal</span>&lt;16&gt;) {
+    <span class="kw">let</span> spec = <span class="ty">RegSpec</span>::new(clk).reset(rst);
+    <span class="cm">// operands move one cell right (a) or down (b) per clock</span>
+    <span class="kw">let</span> a0_d = reg(&amp;spec, a0);
+    <span class="kw">let</span> a1_d = reg(&amp;spec, a1);
+    <span class="kw">let</span> b0_d = reg(&amp;spec, b0);
+    <span class="kw">let</span> b1_d = reg(&amp;spec, b1);
+    <span class="kw">let</span> c00 = pe(&amp;spec, a0, b0);
+    <span class="kw">let</span> c01 = pe(&amp;spec, a0_d, b1);
+    <span class="kw">let</span> c10 = pe(&amp;spec, a1, b0_d);
+    <span class="kw">let</span> c11 = pe(&amp;spec, a1_d, b1_d);
+    (c00, c01, c10, c11)
+}</code></pre></div></figure>
+        <figure><figcaption>systolic.v <span>Verilog-2001</span></figcaption><div class="code" tabindex="0" aria-label="systolic.v"><pre class="ln" aria-hidden="true">1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63
+64
+65
+66
+67
+68
+69
+70
+71
+72
+73
+74
+75
+76
+77
+78
+79
+80
+81
+82
+83
+84
+85
+86
+87
+88
+89
+90
+91
+92
+93
+94
+95
+96
+97
+98
+99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128
+129
+130
+131
+132
+133
+134
+135
+136
+137
+138
+139
+140
+141
+142
+143
+144
+145
+146
+147
+148
+149
+150
+151
+152
+153
+154
+155
+156
+157
+158
+159
+160
+161
+162
+163
+164
+165
+166
+167
+168
+169
+170
+171
+172
+173</pre><pre><code><span class="kw">module</span> systolic (
+  <span class="kw">input</span> <span class="kw">wire</span> [0:0] clk,
+  <span class="kw">input</span> <span class="kw">wire</span> [0:0] rst,
+  <span class="kw">input</span> <span class="kw">wire</span> [3:0] a0,
+  <span class="kw">input</span> <span class="kw">wire</span> [3:0] a1,
+  <span class="kw">input</span> <span class="kw">wire</span> [3:0] b0,
+  <span class="kw">input</span> <span class="kw">wire</span> [3:0] b1,
+  <span class="kw">output</span> <span class="kw">wire</span> [15:0] c00,
+  <span class="kw">output</span> <span class="kw">wire</span> [15:0] c01,
+  <span class="kw">output</span> <span class="kw">wire</span> [15:0] c10,
+  <span class="kw">output</span> <span class="kw">wire</span> [15:0] c11
+);
+  <span class="kw">reg</span> [3:0] a0_d;
+  <span class="kw">reg</span> [3:0] a1_d;
+  <span class="kw">reg</span> [3:0] b0_d;
+  <span class="kw">reg</span> [3:0] b1_d;
+  <span class="kw">reg</span> [15:0] c00_1;
+  <span class="kw">wire</span> [15:0] _t0;
+  <span class="kw">wire</span> [15:0] _t1;
+  <span class="kw">wire</span> [0:0] _t2;
+  <span class="kw">wire</span> [15:0] _t3;
+  <span class="kw">wire</span> [15:0] _t4;
+  <span class="kw">wire</span> [15:0] _t5;
+  <span class="kw">wire</span> [0:0] _t6;
+  <span class="kw">wire</span> [15:0] _t7;
+  <span class="kw">wire</span> [15:0] _t8;
+  <span class="kw">wire</span> [15:0] _t9;
+  <span class="kw">wire</span> [0:0] _t10;
+  <span class="kw">wire</span> [15:0] _t11;
+  <span class="kw">wire</span> [15:0] _t12;
+  <span class="kw">wire</span> [15:0] _t13;
+  <span class="kw">wire</span> [0:0] _t14;
+  <span class="kw">wire</span> [15:0] _t15;
+  <span class="kw">wire</span> [15:0] _t16;
+  <span class="kw">wire</span> [15:0] _t17;
+  <span class="kw">reg</span> [15:0] c01_1;
+  <span class="kw">wire</span> [15:0] _t18;
+  <span class="kw">wire</span> [0:0] _t19;
+  <span class="kw">wire</span> [15:0] _t20;
+  <span class="kw">wire</span> [15:0] _t21;
+  <span class="kw">wire</span> [15:0] _t22;
+  <span class="kw">wire</span> [0:0] _t23;
+  <span class="kw">wire</span> [15:0] _t24;
+  <span class="kw">wire</span> [15:0] _t25;
+  <span class="kw">wire</span> [15:0] _t26;
+  <span class="kw">wire</span> [0:0] _t27;
+  <span class="kw">wire</span> [15:0] _t28;
+  <span class="kw">wire</span> [15:0] _t29;
+  <span class="kw">wire</span> [15:0] _t30;
+  <span class="kw">wire</span> [0:0] _t31;
+  <span class="kw">wire</span> [15:0] _t32;
+  <span class="kw">wire</span> [15:0] _t33;
+  <span class="kw">wire</span> [15:0] _t34;
+  <span class="kw">reg</span> [15:0] c10_1;
+  <span class="kw">wire</span> [15:0] _t35;
+  <span class="kw">wire</span> [0:0] _t36;
+  <span class="kw">wire</span> [15:0] _t37;
+  <span class="kw">wire</span> [15:0] _t38;
+  <span class="kw">wire</span> [15:0] _t39;
+  <span class="kw">wire</span> [0:0] _t40;
+  <span class="kw">wire</span> [15:0] _t41;
+  <span class="kw">wire</span> [15:0] _t42;
+  <span class="kw">wire</span> [15:0] _t43;
+  <span class="kw">wire</span> [0:0] _t44;
+  <span class="kw">wire</span> [15:0] _t45;
+  <span class="kw">wire</span> [15:0] _t46;
+  <span class="kw">wire</span> [15:0] _t47;
+  <span class="kw">wire</span> [0:0] _t48;
+  <span class="kw">wire</span> [15:0] _t49;
+  <span class="kw">wire</span> [15:0] _t50;
+  <span class="kw">wire</span> [15:0] _t51;
+  <span class="kw">reg</span> [15:0] c11_1;
+  <span class="kw">wire</span> [15:0] _t52;
+  <span class="kw">wire</span> [0:0] _t53;
+  <span class="kw">wire</span> [15:0] _t54;
+  <span class="kw">wire</span> [15:0] _t55;
+  <span class="kw">wire</span> [15:0] _t56;
+  <span class="kw">wire</span> [0:0] _t57;
+  <span class="kw">wire</span> [15:0] _t58;
+  <span class="kw">wire</span> [15:0] _t59;
+  <span class="kw">wire</span> [15:0] _t60;
+  <span class="kw">wire</span> [0:0] _t61;
+  <span class="kw">wire</span> [15:0] _t62;
+  <span class="kw">wire</span> [15:0] _t63;
+  <span class="kw">wire</span> [15:0] _t64;
+  <span class="kw">wire</span> [0:0] _t65;
+  <span class="kw">wire</span> [15:0] _t66;
+  <span class="kw">wire</span> [15:0] _t67;
+  <span class="kw">wire</span> [15:0] _t68;
+  <span class="kw">assign</span> _t0 = {12&#x27;d0, a0};
+  <span class="kw">assign</span> _t1 = 16&#x27;d0;
+  <span class="kw">assign</span> _t2 = b0[0:0];
+  <span class="kw">assign</span> _t3 = _t2 ? _t0 : _t1;
+  <span class="kw">assign</span> _t4 = _t1 + _t3;
+  <span class="kw">assign</span> _t5 = _t0 + _t0;
+  <span class="kw">assign</span> _t6 = b0[1:1];
+  <span class="kw">assign</span> _t7 = _t6 ? _t5 : _t1;
+  <span class="kw">assign</span> _t8 = _t4 + _t7;
+  <span class="kw">assign</span> _t9 = _t5 + _t5;
+  <span class="kw">assign</span> _t10 = b0[2:2];
+  <span class="kw">assign</span> _t11 = _t10 ? _t9 : _t1;
+  <span class="kw">assign</span> _t12 = _t8 + _t11;
+  <span class="kw">assign</span> _t13 = _t9 + _t9;
+  <span class="kw">assign</span> _t14 = b0[3:3];
+  <span class="kw">assign</span> _t15 = _t14 ? _t13 : _t1;
+  <span class="kw">assign</span> _t16 = _t12 + _t15;
+  <span class="kw">assign</span> _t17 = c00_1 + _t16;
+  <span class="kw">assign</span> _t18 = {12&#x27;d0, a0_d};
+  <span class="kw">assign</span> _t19 = b1[0:0];
+  <span class="kw">assign</span> _t20 = _t19 ? _t18 : _t1;
+  <span class="kw">assign</span> _t21 = _t1 + _t20;
+  <span class="kw">assign</span> _t22 = _t18 + _t18;
+  <span class="kw">assign</span> _t23 = b1[1:1];
+  <span class="kw">assign</span> _t24 = _t23 ? _t22 : _t1;
+  <span class="kw">assign</span> _t25 = _t21 + _t24;
+  <span class="kw">assign</span> _t26 = _t22 + _t22;
+  <span class="kw">assign</span> _t27 = b1[2:2];
+  <span class="kw">assign</span> _t28 = _t27 ? _t26 : _t1;
+  <span class="kw">assign</span> _t29 = _t25 + _t28;
+  <span class="kw">assign</span> _t30 = _t26 + _t26;
+  <span class="kw">assign</span> _t31 = b1[3:3];
+  <span class="kw">assign</span> _t32 = _t31 ? _t30 : _t1;
+  <span class="kw">assign</span> _t33 = _t29 + _t32;
+  <span class="kw">assign</span> _t34 = c01_1 + _t33;
+  <span class="kw">assign</span> _t35 = {12&#x27;d0, a1};
+  <span class="kw">assign</span> _t36 = b0_d[0:0];
+  <span class="kw">assign</span> _t37 = _t36 ? _t35 : _t1;
+  <span class="kw">assign</span> _t38 = _t1 + _t37;
+  <span class="kw">assign</span> _t39 = _t35 + _t35;
+  <span class="kw">assign</span> _t40 = b0_d[1:1];
+  <span class="kw">assign</span> _t41 = _t40 ? _t39 : _t1;
+  <span class="kw">assign</span> _t42 = _t38 + _t41;
+  <span class="kw">assign</span> _t43 = _t39 + _t39;
+  <span class="kw">assign</span> _t44 = b0_d[2:2];
+  <span class="kw">assign</span> _t45 = _t44 ? _t43 : _t1;
+  <span class="kw">assign</span> _t46 = _t42 + _t45;
+  <span class="kw">assign</span> _t47 = _t43 + _t43;
+  <span class="kw">assign</span> _t48 = b0_d[3:3];
+  <span class="kw">assign</span> _t49 = _t48 ? _t47 : _t1;
+  <span class="kw">assign</span> _t50 = _t46 + _t49;
+  <span class="kw">assign</span> _t51 = c10_1 + _t50;
+  <span class="kw">assign</span> _t52 = {12&#x27;d0, a1_d};
+  <span class="kw">assign</span> _t53 = b1_d[0:0];
+  <span class="kw">assign</span> _t54 = _t53 ? _t52 : _t1;
+  <span class="kw">assign</span> _t55 = _t1 + _t54;
+  <span class="kw">assign</span> _t56 = _t52 + _t52;
+  <span class="kw">assign</span> _t57 = b1_d[1:1];
+  <span class="kw">assign</span> _t58 = _t57 ? _t56 : _t1;
+  <span class="kw">assign</span> _t59 = _t55 + _t58;
+  <span class="kw">assign</span> _t60 = _t56 + _t56;
+  <span class="kw">assign</span> _t61 = b1_d[2:2];
+  <span class="kw">assign</span> _t62 = _t61 ? _t60 : _t1;
+  <span class="kw">assign</span> _t63 = _t59 + _t62;
+  <span class="kw">assign</span> _t64 = _t60 + _t60;
+  <span class="kw">assign</span> _t65 = b1_d[3:3];
+  <span class="kw">assign</span> _t66 = _t65 ? _t64 : _t1;
+  <span class="kw">assign</span> _t67 = _t63 + _t66;
+  <span class="kw">assign</span> _t68 = c11_1 + _t67;
+  <span class="kw">assign</span> c00 = c00_1;
+  <span class="kw">assign</span> c01 = c01_1;
+  <span class="kw">assign</span> c10 = c10_1;
+  <span class="kw">assign</span> c11 = c11_1;
+  <span class="kw">always</span> @(<span class="kw">posedge</span> clk) <span class="kw">begin</span>
+    <span class="kw">if</span> (rst) a0_d &lt;= 4&#x27;d0; <span class="kw">else</span> a0_d &lt;= a0;
+    <span class="kw">if</span> (rst) a1_d &lt;= 4&#x27;d0; <span class="kw">else</span> a1_d &lt;= a1;
+    <span class="kw">if</span> (rst) b0_d &lt;= 4&#x27;d0; <span class="kw">else</span> b0_d &lt;= b0;
+    <span class="kw">if</span> (rst) b1_d &lt;= 4&#x27;d0; <span class="kw">else</span> b1_d &lt;= b1;
+    <span class="kw">if</span> (rst) c00_1 &lt;= 16&#x27;d0; <span class="kw">else</span> c00_1 &lt;= _t17;
+    <span class="kw">if</span> (rst) c01_1 &lt;= 16&#x27;d0; <span class="kw">else</span> c01_1 &lt;= _t34;
+    <span class="kw">if</span> (rst) c10_1 &lt;= 16&#x27;d0; <span class="kw">else</span> c10_1 &lt;= _t51;
+    <span class="kw">if</span> (rst) c11_1 &lt;= 16&#x27;d0; <span class="kw">else</span> c11_1 &lt;= _t68;
+  <span class="kw">end</span>
+<span class="kw">endmodule</span></code></pre></div></figure>
+      </div>
+    </div>
+    </div>
+  </section>
+  <!-- /examples -->
+
+  <section class="wrap explore" aria-labelledby="h-explore">
+    <h3 id="h-explore">Explore the examples</h3>
+    <div class="cards">
+      <a class="card" href="docs/examples/adder.html">
+        <svg class="diagram" viewBox="0 0 420 220" role="img" aria-label="Adder: inputs a and b feed an adder block with outputs sum and carry.">
+          <g class="wire"><path d="M84 70H170M84 150H170M260 95H330M260 135H330"/></g>
+          <path class="part" d="M170 30L260 70V150L170 190V130L190 110L170 90Z"/>
+          <text class="lbl" x="0" y="75">a[3:0]</text><text class="lbl" x="0" y="155">b[3:0]</text>
+          <text class="lbl" x="340" y="100">sum</text><text class="lbl" x="340" y="140">carry</text>
+          <text class="lbl big" x="222" y="118" text-anchor="middle">+</text>
+        </svg>
+        <h4>Adder <svg class="go" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M5 3h8v8"/></svg></h4>
+        <p>A 4-bit adder with carry out, checked against Rust for all 256 input pairs.</p>
+      </a>
+      <a class="card" href="docs/examples/counter.html">
+        <svg class="diagram" viewBox="0 0 420 220" role="img" aria-label="Counter waveform: bit 0 of out toggles on every rising clock edge, bit 1 on every second edge.">
+          <g class="grid"><path d="M80 18V212M136 18V212M192 18V212M248 18V212M304 18V212M360 18V212"/></g>
+          <path class="wave red" d="M70 60H80V30H108V60H136V30H164V60H192V30H220V60H248V30H276V60H304V30H332V60H360V30H388V60H416"/>
+          <path class="wave lilac" d="M70 130H80V100H136V130H192V100H248V130H304V100H360V130H416"/>
+          <path class="wave lilac" d="M70 200H136V170H248V200H360V170H416"/>
+          <text class="lbl" x="0" y="52">clk</text><text class="lbl" x="0" y="122">out[0]</text><text class="lbl" x="0" y="192">out[1]</text>
+        </svg>
+        <h4>Counter <svg class="go" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M5 3h8v8"/></svg></h4>
+        <p>An 8-bit counter with enable and synchronous reset that wraps at 256.</p>
+      </a>
+      <a class="card" href="docs/examples/fsm.html">
+        <svg class="diagram" viewBox="0 0 420 220" role="img" aria-label="Traffic light state machine: red goes to green on go, green to yellow, yellow back to red.">
+          <defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" style="fill: var(--wire)"/></marker></defs>
+          <g class="wire" marker-end="url(#tip)">
+            <path d="M120 96L246 62"/><path d="M290 88V138"/><path d="M246 170L122 128"/>
+            <path d="M58 86C14 52 14 168 58 134"/>
+          </g>
+          <circle class="part" cx="90" cy="110" r="36"/><circle class="part" cx="290" cy="52" r="36"/><circle class="part" cx="290" cy="172" r="36"/>
+          <g class="lbl" text-anchor="middle"><text x="90" y="115">red</text><text x="290" y="57">green</text><text x="290" y="177">yellow</text></g>
+          <text class="lbl" x="178" y="66">go</text><text class="lbl" x="6" y="172">!go</text>
+        </svg>
+        <h4>Traffic light <svg class="go" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M5 3h8v8"/></svg></h4>
+        <p>A three-state machine: red until go, then green for one cycle and yellow for one.</p>
+      </a>
+    </div>
+  </section>
+
+  <section class="finale" aria-labelledby="h-cta">
+    <div class="wrap cta-copy">
+      <h3 id="h-cta">Build your first circuit</h3>
+      <a class="guide" href="docs/getting-started.html">Read the guide <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg></a>
+    </div>
+    <img class="cta-art" src="cta-chip.svg" alt="" width="580" height="270">
+  </section>
+</main>
+
+<footer class="wrap">
+  <a class="logo" href="./"><picture><source srcset="logo.svg" media="(prefers-color-scheme: dark)"><img src="logo-ink.svg" alt="koel" width="138" height="40"></picture></a>
+  <ul>
+    <li><a href="docs/">Documentation</a></li>
+    <li><a href="https://github.com/justanotherbyte/koel">GitHub<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 11 11 3M5 3h6v6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></a></li>
+  </ul>
+</footer>
+
+<script>
+// Pipeline figure: the stepper sets the loop bound; the drawing gets one register per pass.
+(() => {
+  const fig = document.querySelector(".pipe"), svg = fig.querySelector(".pipe-svg"),
+        nums = fig.querySelectorAll("[data-n]"), steps = fig.querySelectorAll(".step"),
+        bound = fig.querySelector(".bound"), still = matchMedia("(prefers-reduced-motion: reduce)"),
+        MIN = 1, MAX = 5, H = 200, TOP = 58, RH = 74;
+  let n = 3, from = 3, fresh = -1, t0 = 0, raf = 0;
+  const layout = (W, k) => {
+    const L = 44, R = 62, room = W - L - R, w = Math.min(78, room / (k + (k + 1) * 0.55));
+    const gap = (room - k * w) / (k + 1);
+    return { w, xs: Array.from({ length: k }, (_, i) => L + gap * (i + 1) + w * i) };
+  };
+  function draw() {
+    const W = Math.round(Math.min(640, Math.max(340, svg.clientWidth || 640)));
+    const t = still.matches ? 1 : Math.min(1, (performance.now() - t0) / 420), p = 1 - (1 - t) ** 3;
+    const a = layout(W, from), b = layout(W, n), w = a.w + (b.w - a.w) * p, k = Math.max(from, n);
+    const regs = Array.from({ length: k }, (_, i) => {
+      const xa = a.xs[i] ?? b.xs[i], xb = b.xs[i] ?? a.xs[i];
+      return { x: xa + (xb - xa) * p, o: i >= from ? p : i >= n ? 1 - p : 1, hot: i === fresh };
+    });
+    const y = TOP + RH / 2, bot = TOP + RH, clk = bot + 34, last = regs[regs.length - 1];
+    const m = (b.xs[0] + b.xs[n - 1] + b.w) / 2; // brace marks the target chain
+    let s = `<path class="brace" d="M${b.xs[0]} 46V40H${m - 7}L${m} 33L${m + 7} 40H${b.xs[n - 1] + b.w}V46"/>`
+      + `<text class="loop" x="${m}" y="22" text-anchor="middle">for _ in 0..${n}</text>`
+      + `<text class="lbl" x="0" y="${y + 5}">d</text><text class="lbl" x="${W - 32}" y="${y + 5}">out</text>`
+      + `<text class="lbl" x="0" y="${clk + 5}">clk</text>`;
+    let wire = `M18 ${y}`;
+    regs.forEach(r => { wire += `H${r.x}M${r.x + w} ${y}`; });
+    wire += `H${W - 40}M${W - 46} ${y - 5}L${W - 40} ${y}L${W - 46} ${y + 5}`;
+    wire += `M34 ${clk}H${last.x + w / 2}` + regs.map(r => `M${r.x + w / 2} ${clk}V${bot}`).join("");
+    s += `<path class="wire" d="${wire}"/>` + regs.map(r => `<circle class="dot" cx="${r.x + w / 2}" cy="${clk}" r="2.6" opacity="${r.o}"/>`).join("");
+    s += regs.filter(r => r.o > 0).map(r => `<g class="reg${r.hot ? " new" : ""}" opacity="${r.o.toFixed(3)}" transform="translate(${r.x.toFixed(1)} ${TOP})">`
+      + `<rect width="${w.toFixed(1)}" height="${RH}"/><path d="M${w / 2 - 9} ${RH}L${w / 2} ${RH - 11}L${w / 2 + 9} ${RH}"/>`
+      + `<text x="${w / 2}" y="${RH / 2 + 1}" text-anchor="middle" font-size="${w < 48 ? 12 : 14}">reg</text></g>`).join("");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.innerHTML = s;
+    if (t < 1) raf = requestAnimationFrame(draw); else from = n;
+  }
+  function set(next) {
+    if (next < MIN || next > MAX || next === n) return;
+    from = n; n = next; fresh = n > from ? n - 1 : -1; t0 = performance.now();
+    nums.forEach(el => el.textContent = n);
+    steps[0].setAttribute("aria-disabled", n === MIN); steps[1].setAttribute("aria-disabled", n === MAX);
+    bound.classList.remove("bump"); void bound.offsetWidth; bound.classList.add("bump");
+    cancelAnimationFrame(raf); draw();
+  }
+  steps.forEach(b => b.addEventListener("click", () => set(n + +b.dataset.d)));
+  fig.querySelector(".stepper").addEventListener("keydown", e => {
+    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+    if (d) { e.preventDefault(); set(n + d); }
+  });
+  new ResizeObserver(() => { cancelAnimationFrame(raf); draw(); }).observe(svg);
+})();
+</script>
+<script>
+// Example carousel: tabs and arrows scroll the track; scrolling updates the active tab.
+(() => {
+  const track = document.querySelector(".track"), slides = [...track.children],
+        tabs = [...document.querySelectorAll(".tab")];
+  let cur = 0;
+  const go = i => track.scrollTo({ left: slides[(i + slides.length) % slides.length].offsetLeft - track.offsetLeft });
+  tabs.forEach((t, i) => t.addEventListener("click", () => go(i)));
+  document.querySelectorAll(".arrow").forEach(b => b.addEventListener("click", () => go(cur + +b.dataset.step)));
+  track.addEventListener("scroll", () => {
+    const i = Math.round(track.scrollLeft / (slides[1].offsetLeft - slides[0].offsetLeft));
+    if (i === cur) return;
+    cur = i;
+    tabs.forEach((t, j) => t.toggleAttribute("aria-current", j === i));
+    slides.forEach((s, j) => s.inert = j !== i);
+  });
+})();
+</script>
+</body>
+</html>

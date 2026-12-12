@@ -21,11 +21,11 @@
 //! let c = adder::circuit();
 //! assert!(c.to_verilog().starts_with("module adder ("));
 //!
-//! let mut sim = Sim::new(&c);
-//! sim.set("a", 9);
-//! sim.set("b", 8);
-//! sim.eval();
-//! assert_eq!((sim.get("sum"), sim.get("carry")), (1, 1));
+//! let mut dut = Dut::new(&c);
+//! dut.set("a", 9);
+//! dut.set("b", 8);
+//! dut.eval();
+//! assert_eq!((dut.get("sum"), dut.get("carry")), (1, 1));
 //! ```
 //!
 //! Without the macro, use [`Circuit::build`] with [`input`] and [`output`].
@@ -42,8 +42,18 @@ mod verilog;
 pub use circuit::Circuit;
 pub use koel_macros::module;
 pub use reg::{Clock, Reg, RegSpec, Reset, Wire, reg, reg_fb};
-pub use sim::Sim;
+pub use sim::Dut;
 pub use signal::{Port, Signal, constant, input, mux, output};
+
+/// `dut!(name = path::to::module);` elaborates the module and binds `let mut name = Dut::new(&circuit)`.
+/// The binding name is an argument because `macro_rules!` hygiene hides names it invents.
+#[macro_export]
+macro_rules! dut {
+    ($name:ident = $($m:ident)::+) => {
+        let __koel_circuit = $($m)::+::circuit();
+        let mut $name = $crate::Dut::new(&__koel_circuit);
+    };
+}
 
 #[doc(hidden)]
 pub mod __private {
@@ -73,7 +83,7 @@ pub mod __private {
 }
 
 pub mod prelude {
-    pub use crate::{Circuit, Clock, Reg, RegSpec, Reset, Signal, Sim, Wire, constant, input, mux, output, reg, reg_fb};
+    pub use crate::{Circuit, Clock, Reg, RegSpec, Reset, Signal, Dut, Wire, constant, dut, input, mux, output, reg, reg_fb};
 }
 
 #[cfg(test)]

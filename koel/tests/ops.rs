@@ -9,11 +9,11 @@ fn m(w: u32) -> u64 {
 /// Build `out = f(a, b)` over 8-bit inputs and simulate it.
 fn run2<const O: usize>(f: fn(Signal<8>, Signal<8>) -> Signal<O>, a: u64, b: u64) -> u64 {
     let c = Circuit::build("t", || output("out", f(input("a"), input("b"))));
-    let mut sim = Sim::new(&c);
-    sim.set("a", a);
-    sim.set("b", b);
-    sim.eval();
-    sim.get("out")
+    let mut dut = Dut::new(&c);
+    dut.set("a", a);
+    dut.set("b", b);
+    dut.eval();
+    dut.get("out")
 }
 
 proptest! {
@@ -47,15 +47,15 @@ proptest! {
             output("cat", x.bits::<32>(31, 0).concat::<32, 64>(y.bits::<32>(31, 0)));
             output("sx", x.bits::<32>(31, 0).sext::<64>());
         });
-        let mut sim = Sim::new(&c);
-        sim.set("a", a);
-        sim.set("b", b);
-        sim.eval();
-        prop_assert_eq!(sim.get("add"), a.wrapping_add(b));
-        prop_assert_eq!(sim.get("sub"), a.wrapping_sub(b));
-        prop_assert_eq!(sim.get("not"), !a);
-        prop_assert_eq!(sim.get("cat"), a << 32 | (b & m(32)));
-        prop_assert_eq!(sim.get("sx"), a as u32 as i32 as i64 as u64);
+        let mut dut = Dut::new(&c);
+        dut.set("a", a);
+        dut.set("b", b);
+        dut.eval();
+        prop_assert_eq!(dut.get("add"), a.wrapping_add(b));
+        prop_assert_eq!(dut.get("sub"), a.wrapping_sub(b));
+        prop_assert_eq!(dut.get("not"), !a);
+        prop_assert_eq!(dut.get("cat"), a << 32 | (b & m(32)));
+        prop_assert_eq!(dut.get("sx"), a as u32 as i32 as i64 as u64);
     }
 }
 
@@ -66,15 +66,15 @@ fn register_enable_and_reset() {
         let d: Signal<4> = input("d");
         output("q", reg(&spec, d).enable(input("en")).reset_to(9));
     });
-    let mut sim = Sim::new(&c);
-    assert_eq!(sim.get("q"), 9);
-    sim.set("d", 3);
-    sim.step();
-    assert_eq!(sim.get("q"), 9, "enable low holds");
-    sim.set("en", 1);
-    sim.step();
-    assert_eq!(sim.get("q"), 3);
-    sim.set("rst", 1);
-    sim.step();
-    assert_eq!(sim.get("q"), 9, "reset wins over enable");
+    let mut dut = Dut::new(&c);
+    assert_eq!(dut.get("q"), 9);
+    dut.set("d", 3);
+    dut.step();
+    assert_eq!(dut.get("q"), 9, "enable low holds");
+    dut.set("en", 1);
+    dut.step();
+    assert_eq!(dut.get("q"), 3);
+    dut.set("rst", 1);
+    dut.step();
+    assert_eq!(dut.get("q"), 9, "reset wins over enable");
 }
