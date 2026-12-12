@@ -20,8 +20,11 @@
   --ink-3: #77726a;
   --rule: #0b0b0c;
   --hair: #ddd6ca;
+  --edge: color-mix(in oklab, var(--ink) 18%, var(--paper));
   --red: #b3261e;
   --red-hi: #962019;
+  --red-text: var(--red);
+  --band: var(--lav);
   --lav: #e3d5f4;
   --lav-ink: #6b4f95;
   --wire: #a8341f;
@@ -42,13 +45,15 @@
     --ink: #f2eee6;
     --ink-2: #c9c4ba;
     --ink-3: #9a958c;
-    --rule: #f2eee6;
+    --rule: color-mix(in oklab, var(--ink) 45%, var(--paper));
     --hair: #3a404c;
     --red: #e5432e;
     --red-hi: #f0604c;
+    --red-text: #f26a55; /* 5.4:1 on paper; --red stays for fills */
+    --band: #2c2740;
     --lav: #463c60;
     --lav-ink: #b9a3e0;
-    --wire: #f07a63;
+    --wire: var(--red-text);
     --wave-lilac: #a58bd6;
     --on-red: #0e1116;
     --panel-v: #272233;
@@ -56,6 +61,8 @@
     color-scheme: dark;
   }
   .cta-art { opacity: .35; }
+  :root .code .ln { opacity: 1; }
+  :root .die-band { background: var(--paper); }
 }
 * { box-sizing: border-box; }
 body {
@@ -120,22 +127,22 @@ main { overflow-x: clip; }
 .pipe-code { margin: 0 0 4px; padding-left: 16px; border-left: 1px solid var(--hair); overflow-x: auto; color: var(--ink-3); font-size: clamp(12.5px, 1.05vw, 14.5px); line-height: 1.6; }
 .pipe-code .kw { color: var(--ink-2); font-weight: 400; }
 .pipe-code .ty, .pipe-code .cm { color: inherit; }
-.bound { display: inline-block; min-width: 1ch; color: var(--red); font-weight: 600; }
+.bound { display: inline-block; min-width: 1ch; color: var(--red-text); font-weight: 600; }
 .reg-call { background: var(--lav); color: var(--ink); padding: 1px 3px; margin-inline: -3px; }
 .pipe-svg { display: block; width: 100%; height: auto; overflow: visible; }
 .pipe-svg .wire { fill: none; stroke: var(--ink); stroke-width: 1.4; }
 .pipe-svg .reg rect { fill: var(--lav); stroke: var(--ink); stroke-width: 1.4; }
 .pipe-svg .reg path { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-linejoin: round; }
-.pipe-svg .reg.new rect, .pipe-svg .reg.new path { stroke: var(--red); stroke-width: 2.2; }
+.pipe-svg .reg.new rect, .pipe-svg .reg.new path { stroke: var(--red-text); stroke-width: 2.2; }
 .pipe-svg .reg text { font: 500 14px "IBM Plex Mono", monospace; fill: var(--ink); }
-.pipe-svg .brace { fill: none; stroke: var(--red); stroke-width: 1.4; }
+.pipe-svg .brace { fill: none; stroke: var(--red-text); stroke-width: 1.4; }
 .pipe-svg .lbl { font: 400 15px "IBM Plex Mono", monospace; fill: var(--ink); }
-.pipe-svg .loop { font: 500 14px "IBM Plex Mono", monospace; fill: var(--red); }
+.pipe-svg .loop { font: 500 14px "IBM Plex Mono", monospace; fill: var(--red-text); }
 .pipe-svg .dot { fill: var(--ink); }
 .pipe-foot { display: flex; align-items: center; gap: 14px 28px; margin-top: 14px; flex-wrap: wrap; }
 .stepper { display: inline-flex; align-items: stretch; border: 1px solid var(--ink); font: 500 15px "IBM Plex Sans", sans-serif; }
 .stepper > span { display: grid; place-items: center; padding: 0 14px; }
-.stepper output { display: grid; place-items: center; min-width: 40px; border-inline: 1px solid var(--ink); font: 600 17px "IBM Plex Mono", monospace; color: var(--red); }
+.stepper output { display: grid; place-items: center; min-width: 40px; border-inline: 1px solid var(--ink); font: 600 17px "IBM Plex Mono", monospace; color: var(--red-text); }
 .step { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-left: 1px solid var(--ink); background: none; color: var(--ink); cursor: pointer; transition: background .15s, color .15s; }
 .stepper output + .step { border-left: 0; }
 .step:hover:not([aria-disabled="true"]) { background: var(--ink); color: var(--paper); }
@@ -155,15 +162,15 @@ main { overflow-x: clip; }
 .fig { display: block; width: 100%; max-width: 380px; height: clamp(120px, 10vw, 150px); margin-bottom: 24px; overflow: visible; }
 .fig text { font: 400 14px "IBM Plex Mono", monospace; fill: var(--ink); }
 .fig .ink1 { fill: none; stroke: var(--ink); stroke-width: 1.3; }
-.fig .red1 { fill: none; stroke: var(--red); stroke-width: 1.4; }
+.fig .red1 { fill: none; stroke: var(--red-text); stroke-width: 1.4; }
 .fig .ghost { fill: none; stroke: var(--ink-3); stroke-width: 1.3; stroke-dasharray: 3 4; }
 .fig .adder { fill: var(--lav); stroke: var(--ink); stroke-width: 1.3; }
 .fig .opl { font: 500 22px "IBM Plex Sans", sans-serif; }
-.fig .miss circle { fill: var(--paper); stroke: var(--red); stroke-width: 1.6; }
-.fig .miss path { stroke: var(--red); stroke-width: 1.6; }
-.fig .reddot { fill: var(--red); }
+.fig .miss circle { fill: var(--paper); stroke: var(--red-text); stroke-width: 1.6; }
+.fig .miss path { stroke: var(--red-text); stroke-width: 1.6; }
+.fig .reddot { fill: var(--red-text); }
 .fig.wide { max-width: 440px; }
-.fig .tagr { fill: var(--red); font-size: 13px; }
+.fig .tagr { fill: var(--red-text); font-size: 13px; }
 .fig .val text { font-size: 13px; }
 .fig .val .hot { font-weight: 600; }
 .fig .hotbus { fill: var(--lav); }
@@ -171,7 +178,7 @@ main { overflow-x: clip; }
 .fig .code-l text { font-size: 13px; }
 .fig .code-l .cap { font: 500 13px "IBM Plex Sans", sans-serif; fill: var(--ink-3); }
 .fig .code-l .k { fill: var(--ink-3); }
-.fig .code-l .nm { fill: var(--red); font-weight: 600; }
+.fig .code-l .nm { fill: var(--red-text); font-weight: 600; }
 .die-band { height: clamp(88px, 9vw, 140px); overflow: hidden; background: #1f1b19; }
 .die-band img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 38%; }
 .w-red { fill: none; stroke: var(--wire); stroke-width: 2; }
@@ -189,19 +196,21 @@ h2 { margin: 0; font: 600 21px/1.25 "IBM Plex Sans", sans-serif; letter-spacing:
 .block { display: block; width: 100%; height: auto; }
 h3 { margin: 0 0 12px; font: 500 clamp(34px, 3.8vw, 56px)/1.08 "IBM Plex Sans", sans-serif; letter-spacing: -0.02em; }
 .ex-head p { margin: 0; color: var(--ink-2); max-width: 68ch; font-size: clamp(18px, 1.6vw, 22px); text-wrap: pretty; }
-.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 40px; border: 1.5px solid var(--rule); }
-.pair figure + figure { border-left: 1.5px solid var(--rule); }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 40px; border: 1px solid var(--edge); }
+.pair figure + figure { border-left: 1px solid var(--edge); }
 .ex-bar { display: flex; align-items: center; gap: 24px; margin-bottom: 40px; border-bottom: 1px solid var(--hair); }
 .tabs { display: flex; gap: clamp(20px, 3vw, 40px); overflow-x: auto; scrollbar-width: none; }
 .tab { position: relative; padding: 0 0 14px; border: 0; background: none; color: var(--ink-3); font: 500 17px "IBM Plex Sans", sans-serif; white-space: nowrap; cursor: pointer; transition: color .2s; }
 .tab:hover { color: var(--ink); }
 .tab[aria-current] { color: var(--ink); }
-.tab[aria-current]::after { content: ""; position: absolute; inset: auto 0 -1px; height: 3px; background: var(--red); }
+.tab[aria-current]::after { content: ""; position: absolute; inset: auto 0 -1px; height: 3px; background: var(--red-text); }
 .arrows { display: flex; gap: 8px; margin: 0 0 10px auto; }
 .arrow { display: grid; place-items: center; width: 40px; height: 40px; border: 1.5px solid var(--rule); background: none; color: var(--ink); cursor: pointer; transition: background .2s, color .2s; }
 .arrow:hover { background: var(--ink); color: var(--paper); }
 .arrow svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }
-.track { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; gap: var(--gutter); overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none; }
+.track { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; gap: var(--gutter); overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none;
+  /* 2px inset keeps the slide's left border off the clip edge at subpixel scroll offsets */
+  margin-inline: -2px; padding-inline: 2px; scroll-padding-inline: 2px; }
 .track::-webkit-scrollbar, .tabs::-webkit-scrollbar { display: none; }
 .slide { scroll-snap-align: start; min-width: 0; }
 .ex-head code { font-size: .9em; }
@@ -211,10 +220,10 @@ h3 { margin: 0 0 12px; font: 500 clamp(34px, 3.8vw, 56px)/1.08 "IBM Plex Sans", 
 .code .ln { padding-inline: 20px 0; text-align: right; color: var(--ink-3); opacity: .6; user-select: none; }
 @media (prefers-reduced-motion: reduce) { .track { scroll-behavior: auto; } }
 figure { margin: 0; min-width: 0; }
-figcaption { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 22px; border-bottom: 1.5px solid var(--rule); background: var(--paper-2); font: 500 16px "IBM Plex Mono", monospace; }
+figcaption { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 22px; border-bottom: 1px solid var(--edge); background: var(--paper-2); font: 500 16px "IBM Plex Mono", monospace; }
 figcaption span { color: var(--ink-3); font-weight: 400; font-size: 14px; }
 .pair figure:last-child { background: var(--panel-v); }
-.kw { color: var(--red); font-weight: 600; } .ty { color: var(--lav-ink); } .cm { color: var(--ink-3); }
+.kw { color: var(--red-text); font-weight: 600; } .ty { color: var(--lav-ink); } .cm { color: var(--ink-3); }
 
 .explore { padding-block: var(--section); border-top: 1.5px solid var(--rule); }
 .explore h3 { margin-bottom: 56px; }
@@ -231,12 +240,12 @@ figcaption span { color: var(--ink-3); font-weight: 400; font-size: 14px; }
 .diagram .lbl { font: 400 17px "IBM Plex Mono", monospace; fill: var(--ink); }
 .diagram .big { font-size: 30px; }
 .card h4 { display: flex; align-items: center; gap: 14px; margin: 0; padding-bottom: 18px; border-bottom: 1px solid var(--rule); font: 600 clamp(24px, 2.1vw, 30px)/1.15 "IBM Plex Sans", sans-serif; letter-spacing: -0.01em; }
-.go { width: 22px; height: 22px; fill: none; stroke: var(--red); stroke-width: 1.8; transition: transform .2s cubic-bezier(0.16, 1, 0.3, 1); }
+.go { width: 22px; height: 22px; fill: none; stroke: var(--red-text); stroke-width: 1.8; transition: transform .2s cubic-bezier(0.16, 1, 0.3, 1); }
 .card:hover .go { transform: translate(3px, -3px); }
 .card:hover h4 { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 0.18em; }
 .card p { margin: 16px 0 0; font: 400 16px/1.55 "IBM Plex Sans", sans-serif; color: var(--ink-2); max-width: 40ch; }
 
-.finale { position: relative; overflow: hidden; background: var(--lav); }
+.finale { position: relative; overflow: hidden; background: var(--band); }
 .cta-copy { position: relative; z-index: 1; padding-block: clamp(56px, 6vw, 80px); }
 .finale h3 { margin: 0 0 36px; }
 .guide { display: inline-flex; align-items: center; gap: 14px; height: 56px; padding: 0 26px; background: var(--red); color: var(--on-red); text-decoration: none; font: 500 clamp(17px, 1.4vw, 20px)/1 "IBM Plex Sans", sans-serif; transition: background .2s; }
@@ -265,7 +274,7 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
   .cta-art { width: 70%; opacity: .45; }
   .pair { grid-template-columns: minmax(0, 1fr); }
   .ex-head { grid-template-columns: minmax(0, 1fr); }
-  .pair figure + figure { border-left: 0; border-top: 1.5px solid var(--rule); }
+  .pair figure + figure { border-left: 0; border-top: 1px solid var(--edge); }
 }
 @media (max-width: 600px) {
   .nav { height: 76px; }
@@ -1287,7 +1296,7 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
   const track = document.querySelector(".track"), slides = [...track.children],
         tabs = [...document.querySelectorAll(".tab")];
   let cur = 0;
-  const go = i => track.scrollTo({ left: slides[(i + slides.length) % slides.length].offsetLeft - track.offsetLeft });
+  const go = i => track.scrollTo({ left: slides[(i + slides.length) % slides.length].offsetLeft - slides[0].offsetLeft });
   tabs.forEach((t, i) => t.addEventListener("click", () => go(i)));
   document.querySelectorAll(".arrow").forEach(b => b.addEventListener("click", () => go(cur + +b.dataset.step)));
   track.addEventListener("scroll", () => {
