@@ -1,41 +1,74 @@
+use crate::bundle::{Bundle, leaves};
+use crate::domain::{Domain, Sys};
 use crate::ir::{Builder, Op, Raw, with_builder};
 use crate::signal::{Port, Signal, node};
+use std::marker::PhantomData;
 
-/// Clock input. Registers trigger on its rising edge.
-#[derive(Clone, Copy, Debug)]
-pub struct Clock(Signal<1>);
+/// Clock input for domain `D`. Registers trigger on its rising edge.
+#[derive(Debug)]
+pub struct Clock<D = Sys>(pub(crate) Raw, PhantomData<fn() -> D>);
 
-/// Synchronous, active-high reset input.
-#[derive(Clone, Copy, Debug)]
-pub struct Reset(Signal<1>);
+/// Synchronous, active-high reset input, sampled by domain `D`'s clock.
+#[derive(Debug)]
+pub struct Reset<D = Sys>(Raw, PhantomData<fn() -> D>);
 
-impl Port for Clock {
+impl<D> Clone for Clock<D> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<D> Copy for Clock<D> {}
+impl<D> Clone for Reset<D> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<D> Copy for Reset<D> {}
+
+impl<D: Domain> Port for Clock<D> {
     fn input(name: &str) -> Self {
-        Clock(Signal::input(name))
+        Clock(Signal::<1, D>::input(name).0, PhantomData)
     }
 }
 
-impl Port for Reset {
+impl<D: Domain> Port for Reset<D> {
     fn input(name: &str) -> Self {
-        Reset(Signal::input(name))
+        Reset(Signal::<1, D>::input(name).0, PhantomData)
     }
 }
 
-/// Clock and optional reset shared by a group of registers.
-#[derive(Clone, Copy, Debug)]
-pub struct RegSpec {
+/// Clock and optional reset shared by a group of registers in domain `D`.
+#[derive(Debug)]
+pub struct RegSpec<D = Sys> {
     clock: Raw,
     reset: Option<Raw>,
+    _d: PhantomData<fn() -> D>,
 }
 
-impl RegSpec {
-    pub fn new(clk: Clock) -> Self {
-        RegSpec { clock: clk.0.0, reset: None }
+impl<D> Clone for RegSpec<D> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<D> Copy for RegSpec<D> {}
+
+impl<D: Domain> RegSpec<D> {
+    pub fn new(clk: Clock<D>) -> Self {
+        RegSpec { clock: clk.0, reset: None, _d: PhantomData }
     }
 
-    pub fn reset(self, rst: Reset) -> Self {
-        RegSpec { reset: Some(rst.0.0), ..self }
+    pub fn reset(self, rst: Reset<D>) -> Self {
+        RegSpec { reset: Some(rst.0), ..self }
     }
+}
+
+/// A pending (unassigned) register node of width `w`.
+pub(crate) fn new_reg<D>(spec: &RegSpec<D>, w: usize, async_reg: bool) -> Raw {
+    with_builder(|b| {
+        let clock = b.own(spec.clock);
+        let reset = spec.reset.map(|r| b.own(r));
+        b.push(Op::Reg { clock, reset, reset_value: 0, enable: None, async_reg }, &[], w)
+    })
 }
 
 fn reg_op(b: &mut Builder, r: Raw) -> &mut Op {
@@ -44,9 +77,9 @@ fn reg_op(b: &mut Builder, r: Raw) -> &mut Op {
     &mut n.op
 }
 
-fn set_enable(r: Raw, en: Signal<1>) {
+fn set_enable(r: Raw, en: Raw) {
     with_builder(|b| {
-        let en = b.own(en.0);
+        let en = b.own(en);
         if let Op::Reg { enable, .. } = reg_op(b, r) {
             *enable = Some(en);
         }
@@ -72,24 +105,20 @@ fn assign(target: Raw, d: Raw) {
 /// A register declared now and assigned later. Dropping it unassigned fails elaboration.
 #[derive(Debug)]
 #[must_use = "a declared register must be assigned with `.assign(next)`"]
-pub struct Reg<const W: usize>(Raw);
+pub struct Reg<const W: usize, D = Sys>(Raw, PhantomData<fn() -> D>);
 
-impl<const W: usize> Reg<W> {
-    pub fn new(spec: &RegSpec) -> Self {
-        Reg(with_builder(|b| {
-            let clock = b.own(spec.clock);
-            let reset = spec.reset.map(|r| b.own(r));
-            b.push(Op::Reg { clock, reset, reset_value: 0, enable: None }, &[], W)
-        }))
+impl<const W: usize, D: Domain> Reg<W, D> {
+    pub fn new(spec: &RegSpec<D>) -> Self {
+        Reg(new_reg(spec, W, false), PhantomData)
     }
 
     /// The register's current value.
-    pub fn q(&self) -> Signal<W> {
-        Signal(self.0)
+    pub fn q(&self) -> Signal<W, D> {
+        Signal::from_raw(self.0)
     }
 
-    pub fn enable(self, en: Signal<1>) -> Self {
-        set_enable(self.0, en);
+    pub fn enable(self, en: Signal<1, D>) -> Self {
+        set_enable(self.0, en.0);
         self
     }
 
@@ -99,7 +128,7 @@ impl<const W: usize> Reg<W> {
         self
     }
 
-    pub fn assign(self, next: Signal<W>) {
+    pub fn assign(self, next: Signal<W, D>) {
         assign(self.0, next.0)
     }
 }
@@ -107,45 +136,49 @@ impl<const W: usize> Reg<W> {
 /// A wire declared now and assigned later.
 #[derive(Debug)]
 #[must_use = "a declared wire must be assigned with `.assign(value)`"]
-pub struct Wire<const W: usize>(Raw);
+pub struct Wire<const W: usize, D = Sys>(Raw, PhantomData<fn() -> D>);
 
-impl<const W: usize> Wire<W> {
+impl<const W: usize, D: Domain> Wire<W, D> {
     pub fn new() -> Self {
-        Wire(node::<W>(Op::Wire, &[]).0)
+        Wire(node::<W, D>(Op::Wire, &[]).0, PhantomData)
     }
 
-    pub fn q(&self) -> Signal<W> {
-        Signal(self.0)
+    pub fn q(&self) -> Signal<W, D> {
+        Signal::from_raw(self.0)
     }
 
-    pub fn assign(self, value: Signal<W>) {
+    pub fn assign(self, value: Signal<W, D>) {
         assign(self.0, value.0)
     }
 }
 
-impl<const W: usize> Default for Wire<W> {
+impl<const W: usize, D: Domain> Default for Wire<W, D> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-/// Register `d`. Chain `.enable(en)` / `.reset_to(v)` on the result.
-pub fn reg<const W: usize>(spec: &RegSpec, d: Signal<W>) -> Signal<W> {
+/// Register `d` (a signal or a bundle). On a single signal, chain `.enable(en)` / `.reset_to(v)`.
+pub fn reg<D: Domain, B: Bundle<D>>(spec: &RegSpec<D>, d: B) -> B {
     reg_fb(spec, |_| d)
 }
 
-/// Register whose next value is computed from its own output `q`.
-pub fn reg_fb<const W: usize>(spec: &RegSpec, next: impl FnOnce(Signal<W>) -> Signal<W>) -> Signal<W> {
-    let r = Reg::<W>::new(spec);
-    let q = r.q();
-    r.assign(next(q));
-    q
+/// Register whose next value is computed from its own output. The state can
+/// be one signal or a whole bundle: `reg_fb(&spec, |s: MyState<D>| MyState { .. })`.
+pub fn reg_fb<D: Domain, B: Bundle<D>>(spec: &RegSpec<D>, next: impl FnOnce(B) -> B) -> B {
+    let q = B::from_leaves(&mut |w| new_reg(spec, w, false));
+    let qs = leaves(&q);
+    for (q, d) in qs.iter().zip(leaves(&next(q))) {
+        assign(*q, d);
+    }
+    let mut it = qs.into_iter();
+    B::from_leaves(&mut |_| it.next().unwrap())
 }
 
-impl<const W: usize> Signal<W> {
+impl<const W: usize, D: Domain> Signal<W, D> {
     /// Only valid on a register output (from `reg`/`reg_fb`).
-    pub fn enable(self, en: Signal<1>) -> Self {
-        set_enable(self.0, en);
+    pub fn enable(self, en: Signal<1, D>) -> Self {
+        set_enable(self.0, en.0);
         self
     }
 

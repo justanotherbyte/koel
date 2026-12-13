@@ -1,11 +1,13 @@
 use crate::Circuit;
+use std::collections::HashMap;
 use crate::ir::{NodeId, Op, mask};
 
 /// Cycle-based interpreter over a circuit. Single clock: `step` is one rising edge.
-/// Registers start at their reset value.
+/// Registers start at their reset value. Unwritten memory reads as zero.
 pub struct Dut<'a> {
     c: &'a Circuit,
     v: Vec<u64>,
+    words: HashMap<(NodeId, u64), u64>,
 }
 
 impl<'a> Dut<'a> {
@@ -16,7 +18,7 @@ impl<'a> Dut<'a> {
                 v[id.0] = reset_value;
             }
         }
-        let mut dut = Dut { c, v };
+        let mut dut = Dut { c, v, words: HashMap::new() };
         dut.eval();
         dut
     }
@@ -50,7 +52,8 @@ impl<'a> Dut<'a> {
             let a = |i: usize| self.v[n.inputs[i].0];
             let m = mask(n.width);
             let out = match &n.op {
-                Op::Input(_) | Op::Reg { .. } => continue,
+                Op::Input(_) | Op::Reg { .. } | Op::Mem { .. } => continue,
+                Op::MemRead => self.words.get(&(n.inputs[0], a(1))).copied().unwrap_or(0),
                 Op::Const(c) => *c,
                 Op::Add => a(0).wrapping_add(a(1)) & m,
                 Op::Sub => a(0).wrapping_sub(a(1)) & m,
@@ -75,27 +78,31 @@ impl<'a> Dut<'a> {
         }
     }
 
-    /// One rising clock edge: settle, update every register, settle again.
+    /// One rising clock edge: settle, update memory and registers, settle again.
     pub fn step(&mut self) {
         self.eval();
-        let next: Vec<(NodeId, u64)> = self
-            .c
-            .order
-            .iter()
-            .filter_map(|&id| {
-                let n = self.c.node(id);
-                let Op::Reg { reset, reset_value, enable, .. } = n.op else { return None };
-                let high = |s: Option<NodeId>, default| s.map_or(default, |s| self.v[s.0] != 0);
-                let value = if high(reset, false) {
-                    reset_value
-                } else if high(enable, true) {
-                    self.v[n.inputs[0].0]
-                } else {
-                    self.v[id.0]
-                };
-                Some((id, value))
-            })
-            .collect();
+        let mut next = Vec::new();
+        for &id in &self.c.order {
+            let n = self.c.node(id);
+            // Read results in v still hold pre-edge values while we commit writes.
+            if let Op::Mem { .. } = n.op {
+                let [we, addr, data] = n.inputs[..] else { unreachable!() };
+                if self.v[we.0] != 0 {
+                    self.words.insert((id, self.v[addr.0]), self.v[data.0]);
+                }
+                continue;
+            }
+            let Op::Reg { reset, reset_value, enable, .. } = n.op else { continue };
+            let high = |s: Option<NodeId>, default| s.map_or(default, |s| self.v[s.0] != 0);
+            let value = if high(reset, false) {
+                reset_value
+            } else if high(enable, true) {
+                self.v[n.inputs[0].0]
+            } else {
+                self.v[id.0]
+            };
+            next.push((id, value));
+        }
         for (id, value) in next {
             self.v[id.0] = value;
         }

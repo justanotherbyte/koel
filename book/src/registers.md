@@ -20,10 +20,10 @@ Build one `RegSpec` and share it between registers in the same clock domain. Lea
 
 `reg(&spec, d)` registers a value you already have.
 
-`reg_fb(&spec, |q| next)` passes the register's own output `q` to a closure that returns the next value. Use it for counters and accumulators:
+`reg_fb(&spec, |q: Signal<8>| next)` passes the register's own output `q` to a closure that returns the next value. Annotate `q` so koel knows the width. Use it for counters and accumulators:
 
 ```rust
-let count = reg_fb::<8>(&spec, |q| q + constant(1));
+let count = reg_fb(&spec, |q: Signal<8>| q + constant(1));
 ```
 
 `Reg::new(&spec)` declares a register now and assigns it later, for when the next value depends on signals you have not built yet:
@@ -42,7 +42,7 @@ A `Reg` dropped without `.assign` fails elaboration.
 Chain these on the result of `reg` or `reg_fb`, or on a `Reg`:
 
 ```rust
-let count = reg_fb::<8>(&spec, |q| q + constant(1))
+let count = reg_fb(&spec, |q: Signal<8>| q + constant(1))
     .enable(en)    // hold the value while `en` is low
     .reset_to(7);  // load 7 while reset is high (default 0)
 ```

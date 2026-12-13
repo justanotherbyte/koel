@@ -24,7 +24,14 @@ impl Circuit {
         for id in &self.order {
             match self.node(*id).op {
                 Op::Input(_) | Op::Output(_) => {}
-                Op::Reg { .. } => _ = writeln!(v, "  reg {} {};", range(id), name(id)),
+                Op::Mem { addr_bits, .. } => {
+                    let last = crate::ir::mask(addr_bits);
+                    _ = writeln!(v, "  reg {} {} [0:{last}];", range(id), name(id))
+                }
+                Op::Reg { async_reg, .. } => {
+                    let attr = if async_reg { "(* ASYNC_REG = \"TRUE\" *) " } else { "" };
+                    _ = writeln!(v, "  {attr}reg {} {};", range(id), name(id))
+                }
                 _ => _ = writeln!(v, "  wire {} {};", range(id), name(id)),
             }
         }
@@ -33,7 +40,8 @@ impl Circuit {
             let n = self.node(*id);
             let a = |i: usize| name(&n.inputs[i]);
             let expr = match &n.op {
-                Op::Input(_) | Op::Reg { .. } => continue,
+                Op::Input(_) | Op::Reg { .. } | Op::Mem { .. } => continue,
+                Op::MemRead => format!("{}[{}]", a(0), a(1)),
                 Op::Const(c) => format!("{}'d{c}", n.width),
                 Op::Add => format!("{} + {}", a(0), a(1)),
                 Op::Sub => format!("{} - {}", a(0), a(1)),
@@ -63,14 +71,22 @@ impl Circuit {
         // One always block per (clock, reset) pair.
         let mut groups: BTreeMap<(NodeId, Option<NodeId>), Vec<NodeId>> = BTreeMap::new();
         for id in &self.order {
-            if let Op::Reg { clock, reset, .. } = self.node(*id).op {
-                groups.entry((clock, reset)).or_default().push(*id);
-            }
+            let key = match self.node(*id).op {
+                Op::Reg { clock, reset, .. } => (clock, reset),
+                Op::Mem { clock, .. } => (clock, None),
+                _ => continue,
+            };
+            groups.entry(key).or_default().push(*id);
         }
         for ((clock, _), regs) in groups {
             let _ = writeln!(v, "  always @(posedge {}) begin", name(&clock));
             for id in regs {
                 let n = self.node(id);
+                if let Op::Mem { .. } = n.op {
+                    let [we, addr, data] = n.inputs[..] else { unreachable!() };
+                    _ = writeln!(v, "    if ({}) {}[{}] <= {};", name(&we), name(&id), name(&addr), name(&data));
+                    continue;
+                }
                 let Op::Reg { reset, reset_value, enable, .. } = n.op else { unreachable!() };
                 let mut stmt = format!("{} <= {};", name(&id), name(&n.inputs[0]));
                 if let Some(en) = enable {

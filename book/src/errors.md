@@ -58,7 +58,7 @@ koel: duplicate port name `a`
 ## Signal outside elaboration
 
 ```rust
-let one = constant::<4>(1); // not inside a module
+let one: Signal<4> = constant(1); // not inside a module
 ```
 
 ```text

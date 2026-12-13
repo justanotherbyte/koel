@@ -3,13 +3,9 @@ use koel::prelude::*;
 
 #[koel::module]
 pub fn memory(clk: Clock, we: Signal<1>, waddr: Signal<2>, wdata: Signal<8>, raddr: Signal<2>) -> Signal<8> {
-    let spec = RegSpec::new(clk);
-    let words: Vec<Signal<8>> = (0..4)
-        .map(|i| reg(&spec, wdata).enable(we & waddr.eq(constant(i))).named(&format!("mem_{i}")))
-        .collect();
-    let lo = mux(raddr.bit(0), words[1], words[0]);
-    let hi = mux(raddr.bit(0), words[3], words[2]);
-    let rdata = mux(raddr.bit(1), hi, lo);
+    let mem = Mem::<8, 2>::new(clk);
+    let rdata = mem.read(raddr);
+    mem.write(we, waddr, wdata);
     rdata
 }
 

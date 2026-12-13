@@ -32,25 +32,34 @@
 //! Elaboration errors (width mismatch, unassigned register, combinational
 //! loop, signal used outside elaboration) panic with a `koel:` message.
 
+extern crate self as koel;
+
+mod bundle;
 mod circuit;
+mod domain;
 pub mod ir;
+mod mem;
 mod reg;
 mod signal;
 mod sim;
 mod verilog;
 
 pub use circuit::Circuit;
-pub use koel_macros::module;
+pub use bundle::{Bundle, Stream, mux};
+pub use domain::{Async, Domain, Sys, assume_domain, sync2};
+pub use koel_macros::{Bundle, Domain, module};
+pub use mem::{Mem, MemReader};
 pub use reg::{Clock, Reg, RegSpec, Reset, Wire, reg, reg_fb};
 pub use sim::Dut;
-pub use signal::{Port, Signal, constant, input, mux, output};
+pub use signal::{Port, Signal, constant, input, output};
 
 /// `dut!(name = path::to::module);` elaborates the module and binds `let mut name = Dut::new(&circuit)`.
+/// Generic modules take their arguments after the path: `dut!(name = adder::<4>);`.
 /// The binding name is an argument because `macro_rules!` hygiene hides names it invents.
 #[macro_export]
 macro_rules! dut {
-    ($name:ident = $($m:ident)::+) => {
-        let __koel_circuit = $($m)::+::circuit();
+    ($name:ident = $($m:ident)::+ $(::<$($g:tt),+>)?) => {
+        let __koel_circuit = $($m)::+::circuit$(::<$($g),+>)?();
         let mut $name = $crate::Dut::new(&__koel_circuit);
     };
 }
@@ -63,8 +72,8 @@ pub mod __private {
     /// The inherent method wins over the `NameAny` trait method when it applies.
     pub struct Named<T>(pub T);
 
-    impl<const W: usize> Named<Signal<W>> {
-        pub fn __koel_name(self, name: &str) -> Signal<W> {
+    impl<const W: usize, D> Named<Signal<W, D>> {
+        pub fn __koel_name(self, name: &str) -> Signal<W, D> {
             self.0.name_if_unnamed(name)
         }
     }
@@ -83,7 +92,10 @@ pub mod __private {
 }
 
 pub mod prelude {
-    pub use crate::{Circuit, Clock, Reg, RegSpec, Reset, Signal, Dut, Wire, constant, dut, input, mux, output, reg, reg_fb};
+    pub use crate::{
+        Async, Bundle, Circuit, Clock, Domain, Dut, Mem, MemReader, Reg, RegSpec, Reset, Signal, Stream, Sys, Wire, constant, dut,
+        input, mux, output, reg, reg_fb, sync2,
+    };
 }
 
 #[cfg(test)]
@@ -133,7 +145,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "outside module elaboration")]
     fn signal_outside_module_panics() {
-        constant::<4>(1);
+        let _: Signal<4> = constant(1);
     }
 
     #[test]
@@ -153,7 +165,7 @@ mod tests {
         let c = Circuit::build("t", || {
             let spec = RegSpec::new(input("clk")).reset(input("rst"));
             let en: Signal<1> = input("en");
-            let cnt = reg_fb::<8>(&spec, |q| q + constant(1)).enable(en).reset_to(7);
+            let cnt = reg_fb(&spec, |q: Signal<8>| q + constant(1)).enable(en).reset_to(7);
             let r = Reg::<8>::new(&spec);
             let q = r.q();
             r.assign(cnt);
@@ -201,7 +213,7 @@ mod tests {
     fn topo_order_puts_inputs_first_and_cuts_at_registers() {
         let c = Circuit::build("t", || {
             let spec = RegSpec::new(input("clk"));
-            output("o", reg_fb::<4>(&spec, |q| q + constant(1)));
+            output("o", reg_fb(&spec, |q: Signal<4>| q + constant(1)));
         });
         let pos = |id: ir::NodeId| c.order.iter().position(|&x| x == id).unwrap();
         for &id in &c.order {

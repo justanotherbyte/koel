@@ -7,7 +7,7 @@ pub struct Circuit {
     pub name: String,
     /// The full arena, including nodes removed by dead-code elimination.
     pub nodes: Vec<Node>,
-    /// Live nodes in topological order; register outputs count as sources.
+    /// Live nodes in topological order; registers and memories count as sources.
     pub order: Vec<NodeId>,
     /// Unique Verilog name per node (empty for dead nodes).
     pub names: Vec<String>,
@@ -34,13 +34,17 @@ impl Circuit {
 fn check_assigned(nodes: &[Node]) {
     for (i, n) in nodes.iter().enumerate() {
         if n.is_pending() {
-            let kind = if matches!(n.op, Op::Wire) { "wire" } else { "register" };
+            let kind = match n.op {
+                Op::Wire => "wire",
+                Op::Mem { .. } => "memory",
+                _ => "register",
+            };
             panic!("koel: {kind} {} declared but never assigned", n.describe(NodeId(i)));
         }
     }
 }
 
-/// Re-check every node: registers and wires get their `d` after creation.
+/// Re-check every node: some inputs are connected after creation.
 fn check_widths(nodes: &[Node]) {
     for (i, n) in nodes.iter().enumerate() {
         if let Err(e) = ir::check_node(NodeId(i), n, nodes) {
@@ -64,8 +68,8 @@ fn live_nodes(nodes: &[Node]) -> Vec<bool> {
     live
 }
 
-/// Iterative DFS topological sort. Registers are cut points: their `d` is not
-/// a combinational dependency. Panics on a combinational loop.
+/// Iterative DFS topological sort. Register inputs and memory writes are
+/// clocked dependencies. Panics on a combinational loop.
 fn topo_sort(nodes: &[Node], live: &[bool]) -> Vec<NodeId> {
     #[derive(Clone, Copy, PartialEq)]
     enum State {
@@ -74,7 +78,7 @@ fn topo_sort(nodes: &[Node], live: &[bool]) -> Vec<NodeId> {
         Done,
     }
     let comb_inputs = |id: NodeId| match nodes[id.0].op {
-        Op::Reg { .. } => &[][..],
+        Op::Reg { .. } | Op::Mem { .. } => &[][..],
         _ => &nodes[id.0].inputs[..],
     };
     let mut state = vec![State::New; nodes.len()];

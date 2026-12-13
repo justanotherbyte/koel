@@ -13,13 +13,19 @@ use syn::{Error, Expr, FnArg, Ident, ItemFn, Local, Pat, ReturnType, Stmt, Token
 /// Generates a braced `struct <fn_name> {}` (type namespace only, so it
 /// coexists with the fn) whose `circuit()` returns a `koel::Circuit`.
 /// Parameters become input ports. A single return value becomes port `out`.
-/// A tuple return takes port names from a tail expression like `(sum, carry)`,
-/// else `out_0`, `out_1`, ...; override with `#[koel::module(outputs(a, b))]`.
+/// A tuple return takes port names from a tail like `(sum, carry)` of plain
+/// names (every `return` must agree); anything else is a compile error unless
+/// `#[koel::module(outputs(a, b))]` names the ports. Generic parameters move
+/// to `circuit`: `fn add<const N: usize>` gives `add::circuit::<4>()`.
 /// Every `let x = ...;` holding a `Signal` names that node `x`.
 #[proc_macro_attribute]
 pub fn module(attr: TokenStream, item: TokenStream) -> TokenStream {
     let mut f = syn::parse_macro_input!(item as ItemFn);
-    expand(attr.into(), &mut f).unwrap_or_else(Error::into_compile_error).into()
+    // On error, keep the fn so its body still type-checks and the only error is ours.
+    expand(attr.into(), &mut f).unwrap_or_else(|e| {
+        let err = e.into_compile_error();
+        quote!(#f #err)
+    }).into()
 }
 
 fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
@@ -37,8 +43,8 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
     });
     syn::parse::Parser::parse2(parser, attr)?;
 
-    if !f.sig.generics.params.is_empty() {
-        return Err(Error::new_spanned(&f.sig.generics, "koel: generic modules are not supported yet"));
+    if let Some(l) = f.sig.generics.lifetimes().next() {
+        return Err(Error::new_spanned(l, "koel: modules cannot have lifetime parameters"));
     }
 
     let params = f
@@ -75,7 +81,7 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
         }
         Some(names) => names,
         None if tuple_len.is_none() => vec!["out".to_string()],
-        None => tail_names(f, n_out).unwrap_or_else(|| (0..n_out).map(|i| format!("out_{i}")).collect()),
+        None => tail_names(f, n_out)?,
     };
 
     NameLets.visit_block_mut(&mut f.block);
@@ -88,9 +94,11 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
         quote!(let #p = ::koel::input(#s);)
     });
     let outs: Vec<Ident> = (0..n_out).map(|i| format_ident!("__koel_out_{i}")).collect();
+    let (impl_g, ty_g, where_g) = f.sig.generics.split_for_impl();
+    let turbofish = ty_g.as_turbofish();
     let bind = match tuple_len {
-        None => quote!(let #(#outs)* = #fname(#(#params),*);),
-        Some(_) => quote!(let (#(#outs,)*) = #fname(#(#params),*);),
+        None => quote!(let #(#outs)* = #fname #turbofish (#(#params),*);),
+        Some(_) => quote!(let (#(#outs,)*) = #fname #turbofish (#(#params),*);),
     };
     let doc = format!("Elaborate `{fname_str}` into a `koel::Circuit`.");
 
@@ -103,7 +111,8 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
 
         impl #fname {
             #[doc = #doc]
-            pub fn circuit() -> ::koel::Circuit {
+            pub fn circuit #impl_g () -> ::koel::Circuit #where_g {
+                // shortcut: every generic instance shares the fn name; add the const args to it once submodules exist.
                 ::koel::Circuit::build(#fname_str, || {
                     #(#inputs)*
                     #bind
@@ -114,18 +123,64 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
     })
 }
 
-/// Port names from a tail expression `(a, b, ...)` of plain identifiers.
-fn tail_names(f: &ItemFn, n: usize) -> Option<Vec<String>> {
-    let Some(Stmt::Expr(Expr::Tuple(t), None)) = f.block.stmts.last() else { return None };
-    let names: Option<Vec<String>> = t
-        .elems
+const NAME_HINT: &str = "bind it with `let` first, or name the outputs with `#[koel::module(outputs(..))]`";
+
+/// Port names from the tail `(a, b, ...)`. Every `return (..)` must use the same names.
+fn tail_names(f: &ItemFn, n: usize) -> syn::Result<Vec<String>> {
+    let tail = match f.block.stmts.last() {
+        Some(Stmt::Expr(Expr::Return(r), _)) => r.expr.as_deref(),
+        Some(Stmt::Expr(e, None)) => Some(e),
+        _ => None,
+    };
+    let Some(tail) = tail else {
+        let msg = "koel: end the module with a tuple of names like `(sum, cout)`, or name the outputs with `#[koel::module(outputs(..))]`";
+        return Err(Error::new_spanned(&f.block, msg));
+    };
+    let names = tuple_names(tail, n)?;
+    let mut returns = Returns(Vec::new());
+    syn::visit::visit_block(&mut returns, &f.block);
+    for r in returns.0 {
+        let got = match r.expr.as_deref() {
+            Some(e) => tuple_names(e, n)?,
+            None => Vec::new(),
+        };
+        if got != names {
+            let msg = format!("koel: this `return` names outputs ({}) but the module's tail names ({})", got.join(", "), names.join(", "));
+            return Err(Error::new_spanned(r, msg));
+        }
+    }
+    Ok(names)
+}
+
+/// Names from `(a, b, ...)` of plain identifiers.
+fn tuple_names(e: &Expr, n: usize) -> syn::Result<Vec<String>> {
+    let Expr::Tuple(t) = e else {
+        return Err(Error::new_spanned(e, "koel: can't read output names from this expression; return a tuple of names like `(sum, cout)`, or name the outputs with `#[koel::module(outputs(..))]`"));
+    };
+    if t.elems.len() != n {
+        return Err(Error::new_spanned(t, format!("koel: expected {n} outputs, found {}", t.elems.len())));
+    }
+    t.elems
         .iter()
-        .map(|e| match e {
-            Expr::Path(p) => p.path.get_ident().map(|i| i.unraw().to_string()),
+        .enumerate()
+        .map(|(i, e)| match e {
+            Expr::Path(p) if p.qself.is_none() => p.path.get_ident().map(|i| i.unraw().to_string()),
             _ => None,
-        })
-        .collect();
-    names.filter(|v| v.len() == n)
+        }
+        .ok_or_else(|| Error::new_spanned(e, format!("koel: output {i} is an expression, not a name; {NAME_HINT}"))))
+        .collect()
+}
+
+/// `return` expressions of the module body, skipping closures and nested items.
+struct Returns(Vec<syn::ExprReturn>);
+
+impl<'a> syn::visit::Visit<'a> for Returns {
+    fn visit_expr_return(&mut self, r: &'a syn::ExprReturn) {
+        self.0.push(r.clone());
+        syn::visit::visit_expr_return(self, r);
+    }
+    fn visit_expr_closure(&mut self, _: &'a syn::ExprClosure) {}
+    fn visit_item(&mut self, _: &'a syn::Item) {}
 }
 
 /// Rewrites `let x = e;` to name `e`'s node `x` when `e` is a `Signal`.
@@ -161,4 +216,52 @@ impl VisitMut for NameLets {
 
     // Leave nested items (fns, impls) alone.
     fn visit_item_mut(&mut self, _: &mut syn::Item) {}
+}
+
+/// `#[derive(Bundle)]` on a struct of signals (or nested bundles) in one domain.
+///
+/// Generates `impl<__KoelD> Bundle<__KoelD> for S where Field: Bundle<__KoelD>, ...`,
+/// so `reg`, `reg_fb` and `mux` work on the whole struct and reject a struct
+/// whose fields sit in a different domain than the clock or select.
+#[proc_macro_derive(Bundle)]
+pub fn derive_bundle(item: TokenStream) -> TokenStream {
+    let input = syn::parse_macro_input!(item as syn::DeriveInput);
+    derive_bundle_impl(&input).unwrap_or_else(Error::into_compile_error).into()
+}
+
+fn derive_bundle_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> {
+    let syn::Data::Struct(data) = &input.data else {
+        return Err(Error::new_spanned(input, "koel: `Bundle` can only be derived for structs"));
+    };
+    let name = &input.ident;
+    let mut generics = input.generics.clone();
+    generics.params.push(parse_quote!(__KoelD));
+    let (impl_g, _, _) = generics.split_for_impl();
+    let (_, ty_g, _) = input.generics.split_for_impl();
+    let mut where_clause = input.generics.where_clause.clone().unwrap_or_else(|| parse_quote!(where));
+    for f in &data.fields {
+        let ty = &f.ty;
+        where_clause.predicates.push(parse_quote!(#ty: ::koel::Bundle<__KoelD>));
+    }
+    let members: Vec<syn::Member> = data.fields.members().collect();
+    let tys = data.fields.iter().map(|f| &f.ty);
+    Ok(quote! {
+        impl #impl_g ::koel::Bundle<__KoelD> for #name #ty_g #where_clause {
+            fn from_leaves(leaf: &mut dyn FnMut(usize) -> ::koel::ir::Raw) -> Self {
+                Self { #(#members: <#tys as ::koel::Bundle<__KoelD>>::from_leaves(leaf),)* }
+            }
+            fn leaves(&self, out: &mut Vec<::koel::ir::Raw>) {
+                #(::koel::Bundle::<__KoelD>::leaves(&self.#members, out);)*
+            }
+        }
+    })
+}
+
+/// `#[derive(Domain)]` on a unit struct marks it as a clock domain.
+#[proc_macro_derive(Domain)]
+pub fn derive_domain(item: TokenStream) -> TokenStream {
+    let input = syn::parse_macro_input!(item as syn::DeriveInput);
+    let name = &input.ident;
+    let (impl_g, ty_g, where_g) = input.generics.split_for_impl();
+    quote!(impl #impl_g ::koel::Domain for #name #ty_g #where_g {}).into()
 }

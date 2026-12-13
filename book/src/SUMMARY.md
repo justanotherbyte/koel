@@ -9,6 +9,7 @@
 - [Modules](modules.md)
 - [Signals](signals.md)
 - [Registers and clocks](registers.md)
+- [Clock domains](domains.md)
 - [Simulation](simulation.md)
 - [Verilog output](verilog.md)
 - [Elaboration errors](errors.md)

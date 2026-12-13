@@ -10,7 +10,7 @@ use koel::prelude::*;
 #[koel::module]
 pub fn counter(clk: Clock, rst: Reset, en: Signal<1>) -> Signal<8> {
     let spec = RegSpec::new(clk).reset(rst);
-    reg_fb::<8>(&spec, |q| q + constant(1)).enable(en)
+    reg_fb(&spec, |q: Signal<8>| q + constant(1)).enable(en)
 }
 
 fn main() {

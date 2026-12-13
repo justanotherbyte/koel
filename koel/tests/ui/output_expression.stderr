@@ -1,0 +1,5 @@
+error: koel: output 0 is an expression, not a name; bind it with `let` first, or name the outputs with `#[koel::module(outputs(..))]`
+ --> tests/ui/output_expression.rs:6:6
+  |
+6 |     (a ^ b, carry)
+  |      ^^^^^

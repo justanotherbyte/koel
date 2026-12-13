@@ -1,0 +1,9 @@
+error[E0382]: use of moved value: `mem`
+ --> tests/ui/mem_write_twice.rs:6:5
+  |
+4 |     let mem = Mem::<8, 4>::new(input("clk"));
+  |         --- move occurs because `mem` has type `koel::Mem<8, 4>`, which does not implement the `Copy` trait
+5 |     mem.write(input("we"), input("addr"), input("data"));
+  |     --- value moved here
+6 |     mem.write(input("we2"), input("addr2"), input("data2"));
+  |     ^^^ value used here after move

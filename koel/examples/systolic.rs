@@ -6,7 +6,7 @@ use koel::prelude::*;
 /// a × b by shift and add. A plain Rust loop, unrolled while the circuit is built.
 fn mul(a: Signal<4>, b: Signal<4>) -> Signal<16> {
     let mut shifted = a.zext::<16>();
-    let mut sum = constant::<16>(0);
+    let mut sum: Signal<16> = constant(0);
     for i in 0..4 {
         sum = sum + mux(b.bit(i), shifted, constant(0));
         shifted = shifted + shifted;
@@ -16,7 +16,7 @@ fn mul(a: Signal<4>, b: Signal<4>) -> Signal<16> {
 
 /// One processing element: an accumulator fed by the product of its operands.
 fn pe(spec: &RegSpec, a: Signal<4>, b: Signal<4>) -> Signal<16> {
-    reg_fb::<16>(spec, |acc| acc + mul(a, b))
+    reg_fb(spec, |acc: Signal<16>| acc + mul(a, b))
 }
 
 #[koel::module]

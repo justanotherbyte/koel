@@ -17,3 +17,4 @@ koel-macros = { path = "../koel-macros", version = "0.1.0" }
 [dev-dependencies]
 insta = "1"
 proptest = "1"
+trybuild = "1.0.127"

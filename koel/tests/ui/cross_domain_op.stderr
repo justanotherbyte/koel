@@ -1,0 +1,8 @@
+error[E0308]: mismatched types
+  --> tests/ui/cross_domain_op.rs:10:31
+   |
+10 |         let _bad = rx_valid & en;
+   |                               ^^ expected `Signal<1, Eth>`, found `Signal<1>`
+   |
+   = note: expected struct `koel::Signal<1, Eth>`
+              found struct `koel::Signal<1, koel::Sys>`

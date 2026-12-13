@@ -21,9 +21,19 @@ The return value becomes the outputs:
 |---|---|
 | `Signal<W>` | `out` |
 | Tuple ending in `(sum, carry)` | `sum`, `carry` |
-| Any other tuple | `out_0`, `out_1`, ... |
 
-To name tuple outputs yourself, list them in the attribute:
+A tuple output needs a name. If an element is an expression, or the function doesn't end in a tuple, the macro rejects it:
+
+```text
+error: koel: output 0 is an expression, not a name; bind it with `let` first, or name the outputs with `#[koel::module(outputs(..))]`
+  |
+6 |     (a ^ b, carry)
+  |      ^^^^^
+```
+
+An early `return (x, y)` must use the same names as the tail, in the same order.
+
+To name tuple outputs yourself, list them in the attribute. Then the tuple can hold any expressions:
 
 ```rust
 #[koel::module(outputs(lo, hi))]
@@ -31,6 +41,25 @@ fn split(x: Signal<8>) -> (Signal<4>, Signal<4>) {
     (x.bits(3, 0), x.bits(7, 4))
 }
 ```
+
+## Generic modules
+
+A module can be generic over domains and const parameters. The generics move to `circuit`:
+
+```rust
+#[koel::module]
+fn full_adder<D: Domain>(a: Signal<1, D>, b: Signal<1, D>, cin: Signal<1, D>) -> (Signal<1, D>, Signal<1, D>) {
+    let axb = a ^ b;
+    let sum = axb ^ cin;
+    let cout = (a & b) | (axb & cin);
+    (sum, cout)
+}
+
+let c = full_adder::circuit::<Sys>();
+dut!(dut = full_adder::<Sys>);
+```
+
+Every instance gets the module name `full_adder`. The domain doesn't appear in the Verilog, so `circuit::<Sys>()` and `circuit::<Eth>()` print the same module.
 
 ## Names inside the module
 

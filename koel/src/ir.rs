@@ -33,9 +33,13 @@ pub enum Op {
     Zext,
     Sext,
     /// inputs: `[d]` once assigned. Synchronous, active-high reset.
-    Reg { clock: NodeId, reset: Option<NodeId>, reset_value: u64, enable: Option<NodeId> },
+    Reg { clock: NodeId, reset: Option<NodeId>, reset_value: u64, enable: Option<NodeId>, async_reg: bool },
     /// inputs: `[d]` once assigned.
     Wire,
+    /// inputs: [write enable, address, data] once connected.
+    Mem { clock: NodeId, addr_bits: usize },
+    /// inputs: [memory, address]. Combinational read.
+    MemRead,
     Output(String),
 }
 
@@ -54,14 +58,15 @@ impl Node {
     pub fn deps(&self) -> impl Iterator<Item = NodeId> + '_ {
         let extra = match &self.op {
             Op::Reg { clock, reset, enable, .. } => [Some(*clock), *reset, *enable],
+            Op::Mem { clock, .. } => [Some(*clock), None, None],
             _ => [None; 3],
         };
         self.inputs.iter().copied().chain(extra.into_iter().flatten())
     }
 
-    /// Reg and Wire nodes start with no input until assigned.
+    /// Storage and wires start with no inputs until connected.
     pub fn is_pending(&self) -> bool {
-        matches!(self.op, Op::Reg { .. } | Op::Wire) && self.inputs.is_empty()
+        matches!(self.op, Op::Reg { .. } | Op::Mem { .. } | Op::Wire) && self.inputs.is_empty()
     }
 
     pub(crate) fn describe(&self, id: NodeId) -> String {
@@ -76,7 +81,7 @@ pub(crate) fn mask(width: usize) -> u64 {
     if width >= 64 { u64::MAX } else { (1 << width) - 1 }
 }
 
-/// Width rules for one node. Pending Reg/Wire nodes skip the `d` check.
+/// Width rules for one node. Pending nodes skip input checks.
 pub(crate) fn check_node(id: NodeId, node: &Node, nodes: &[Node]) -> Result<(), String> {
     let w = node.width;
     if !(1..=MAX_WIDTH).contains(&w) {
@@ -94,13 +99,19 @@ pub(crate) fn check_node(id: NodeId, node: &Node, nodes: &[Node]) -> Result<(), 
         Op::Concat => !iw.is_empty() && iw.iter().sum::<usize>() == w,
         Op::Select { hi, lo } => iw.len() == 1 && lo <= hi && *hi < iw[0] && w == hi - lo + 1,
         Op::Zext | Op::Sext => iw.len() == 1 && iw[0] <= w,
-        Op::Reg { clock, reset, enable, reset_value } => {
+        Op::Reg { clock, reset, enable, reset_value, .. } => {
             (iw.is_empty() || iw[..] == [w])
                 && width1(&Some(*clock))
                 && width1(reset)
                 && width1(enable)
                 && reset_value & !mask(w) == 0
         }
+        Op::Mem { clock, addr_bits } => {
+            (1..=MAX_WIDTH).contains(addr_bits) && width1(&Some(*clock))
+                && (iw.is_empty() || iw[..] == [1, *addr_bits, w])
+        }
+        Op::MemRead => iw.len() == 2 && iw[0] == w
+            && matches!(nodes[node.inputs[0].0].op, Op::Mem { addr_bits, .. } if addr_bits == iw[1]),
         Op::Wire | Op::Output(_) => iw.is_empty() || iw[..] == [w],
     };
     if ok {
@@ -147,7 +158,7 @@ impl Builder {
         if let Err(e) = check_node(id, &node, &self.nodes) {
             panic!("koel: {e}");
         }
-        let pure = !matches!(node.op, Op::Input(_) | Op::Output(_) | Op::Reg { .. } | Op::Wire);
+        let pure = !matches!(node.op, Op::Input(_) | Op::Output(_) | Op::Reg { .. } | Op::Mem { .. } | Op::Wire);
         if pure {
             let key = (node.op.clone(), node.inputs.clone(), width);
             if let Some(&old) = self.dedup.get(&key) {

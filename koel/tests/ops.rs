@@ -34,7 +34,7 @@ proptest! {
         prop_assert_eq!(run2(|a, _| a.zext::<12>(), a, b), a);
         prop_assert_eq!(run2(|a, _| a.sext::<12>(), a, b), (a as u8 as i8 as i64 as u64) & m(12));
         prop_assert_eq!(run2(|a, _| a.sext::<8>(), a, b), a);
-        prop_assert_eq!(run2(|_, _| constant::<8>(0xa5), a, b), 0xa5);
+        prop_assert_eq!(run2(|_, _| constant::<8, Sys>(0xa5), a, b), 0xa5);
     }
 
     #[test]

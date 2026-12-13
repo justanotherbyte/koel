@@ -1,0 +1,15 @@
+error[E0308]: mismatched types
+  --> tests/ui/stream_wrong_domain.rs:12:24
+   |
+12 |         consume(&slow, bytes);
+   |         -------        ^^^^^ expected `Stream<8, Slow>`, found `Stream<8>`
+   |         |
+   |         arguments to this function are incorrect
+   |
+   = note: expected struct `koel::Stream<8, Slow>`
+              found struct `koel::Stream<8, koel::Sys>`
+note: function defined here
+  --> tests/ui/stream_wrong_domain.rs:6:4
+   |
+ 6 | fn consume<D: Domain>(_spec: &RegSpec<D>, _s: Stream<8, D>) {}
+   |    ^^^^^^^                                ----------------

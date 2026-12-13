@@ -1,0 +1,11 @@
+error[E0600]: cannot apply unary operator `!` to type `koel::Signal<1, koel::Async>`
+ --> tests/ui/async_without_sync.rs:6:20
+  |
+6 |         let _bad = !pin;
+  |                    ^^^^ cannot apply unary operator `!`
+  |
+note: the foreign item type `koel::Async` doesn't implement `Domain`
+ --> src/domain.rs
+  |
+  | pub struct Async;
+  | ^^^^^^^^^^^^^^^^ not implement `Domain`

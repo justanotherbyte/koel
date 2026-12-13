@@ -9,6 +9,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 PAGE = ROOT / "book/landing/index.html"
 
 DIAGRAMS = {
+    "adder": ("Block diagram: 4-bit inputs a and b feed an adder; it outputs a 4-bit sum and a 1-bit carry.", """
+  <g class="w-red" marker-end="url(#ah)"><path d="M70 52H178"/><path d="M70 118H178"/><path d="M290 66H420"/><path d="M290 104H420"/></g>
+  <path class="regbox" d="M180 20L290 52V118L180 150V100L204 85L180 70Z"/>
+  <text class="lbl" x="0" y="58">a</text><text class="lbl" x="0" y="124">b</text>
+  <text class="lbl" x="432" y="72">sum</text><text class="lbl" x="432" y="110">carry</text>
+  <text class="lbl strong" x="248" y="95" text-anchor="middle" style="font-size: 28px">+</text>
+  <text class="tag" x="124" y="42" text-anchor="middle">4 bit</text><text class="tag" x="356" y="56" text-anchor="middle">4 bit</text><text class="tag" x="356" y="132" text-anchor="middle">1 bit</text>"""),
     "counter": ("Block diagram: an 8-bit register clocked by clk drives count, and count plus one feeds back into the register.", """
   <g class="w-red" marker-end="url(#ah)"><path d="M52 34H128"/><path d="M320 44H438"/><path d="M392 44V130H264"/><path d="M218 130H100V58H128"/></g>
   <rect class="regbox" x="130" y="18" width="190" height="52"/>
@@ -41,14 +48,15 @@ DIAGRAMS = {
 }
 
 SLIDES = [
+    ("adder", "Adder", "A 4-bit adder in Rust", "Widen both inputs to 5 bits, add, then split the result into a 4-bit sum and a carry."),
     ("counter", "8-bit counter", "An 8-bit counter in Rust", "Compare the koel module with its generated Verilog."),
-    ("memory", "Memory", "A 4-word memory in Rust", "Four 8-bit registers, each with its own write enable, read through a mux tree."),
+    ("memory", "Memory", "A 4-word memory in Rust", "Read any of four 8-bit words combinationally and write one word on each enabled rising edge."),
     ("fsm", "FSM", "A traffic-light FSM in Rust", "Red until <code>go</code>, then green for one cycle, yellow for one, and back to red."),
     ("systolic", "Systolic array", "A 2×2 systolic array in Rust", "Each cell multiplies with a shift-and-add loop that Rust unrolls, then accumulates."),
 ]
 
 RS_KW = r"\b(pub|fn|let|mut|const|for|in|use|impl|return|as)\b"
-RS_TY = r"\b(Signal|Clock|Reset|RegSpec|Reg|Wire|Vec|u64|usize)\b"
+RS_TY = r"\b(Signal|Clock|Reset|RegSpec|Reg|Wire|Mem|Vec|u64|usize)\b"
 V_KW = r"\b(module|endmodule|input|output|wire|reg|assign|always|posedge|begin|end|if|else)\b"
 
 
@@ -110,7 +118,6 @@ tabs = "\n".join(
     for i, (k, t, _, _) in enumerate(SLIDES))
 block = f'''<!-- examples -->
   <section class="wrap example" aria-roledescription="carousel" aria-label="Examples">
-    <div class="cells ex-l" aria-hidden="true"></div>
     <div class="ex-bar">
       <div class="tabs">{tabs}</div>
       <div class="arrows">

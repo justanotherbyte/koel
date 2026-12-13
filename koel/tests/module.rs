@@ -30,8 +30,26 @@ fn tail_tuple(a: Signal<4>) -> (Signal<4>, Signal<1>) {
 }
 
 #[koel::module]
-fn unnamed_tuple(a: Signal<4>) -> (Signal<4>, Signal<4>) {
-    (a, !a)
+fn early_return<const SKIP: bool>(a: Signal<4>) -> (Signal<4>, Signal<4>) {
+    let x = !a;
+    let y = a;
+    if SKIP {
+        return (x, y);
+    }
+    (x, y)
+}
+
+#[koel::module]
+fn full_adder<D: Domain>(a: Signal<1, D>, b: Signal<1, D>, cin: Signal<1, D>) -> (Signal<1, D>, Signal<1, D>) {
+    let axb = a ^ b;
+    let sum = axb ^ cin;
+    let cout = (a & b) | (axb & cin);
+    (sum, cout)
+}
+
+#[koel::module]
+fn widen<const N: usize>(a: Signal<4>) -> Signal<N> {
+    a.zext::<N>()
 }
 
 #[koel::module(outputs(p, q))]
@@ -46,7 +64,7 @@ pub fn with_regs(clk: Clock, rst: Reset, d: Signal<2>) -> Signal<2> {
     let r = Reg::<2>::new(&spec);
     let q = r.q();
     r.assign(d);
-    let nested = reg_fb::<2>(&spec, |q| {
+    let nested = reg_fb(&spec, |q: Signal<2>| {
         let next = q + constant(1);
         next
     });
@@ -69,8 +87,33 @@ fn tuple_names_from_tail() {
 }
 
 #[test]
-fn tuple_names_fallback() {
-    assert_eq!(port_names(&unnamed_tuple::circuit()), ["a", "out_0", "out_1"]);
+fn early_return_with_same_names() {
+    assert_eq!(port_names(&early_return::circuit::<true>()), ["a", "x", "y"]);
+}
+
+#[derive(Domain)]
+struct Eth;
+
+#[test]
+fn generic_domain_module() {
+    let c = full_adder::circuit::<Eth>();
+    assert_eq!(port_names(&c), ["a", "b", "cin", "sum", "cout"]);
+    assert_eq!(c.to_verilog(), full_adder::circuit::<Sys>().to_verilog());
+    dut!(d = full_adder::<Sys>);
+    for (a, b, cin) in [(1, 1, 1), (1, 0, 0), (0, 1, 1)] {
+        d.set("a", a);
+        d.set("b", b);
+        d.set("cin", cin);
+        d.eval();
+        let total = a + b + cin;
+        assert_eq!((d.get("sum"), d.get("cout")), (total & 1, total >> 1));
+    }
+}
+
+#[test]
+fn const_generic_module() {
+    let c = widen::circuit::<12>();
+    assert!(c.nodes.iter().any(|n| n.op == Op::Zext && n.width == 12));
 }
 
 #[test]
