@@ -1,131 +1,160 @@
 @import url("https://fonts.googleapis.com/css2?family=Familjen+Grotesk:ital,wght@0,400..700;1,400..700&family=Fragment+Mono:ital@0;1&display=swap");
 
-/* Brand colours from the logo: ink #0e1116, cream #f2eee6, eye #e5432e. */
-.light, html:not(.js) {
-  --bg: #f7f5f0;
-  --fg: #1a1e25;
-  --sidebar-bg: #efebe3;
-  --sidebar-fg: #2a2f37;
-  --sidebar-non-existant: #9a968d;
-  --sidebar-active: #b3301c;
-  --sidebar-spacer: #e2ddd2;
-  --sidebar-header-border-color: #b3301c;
-  --scrollbar: #b9b4a9;
-  --icons: #6f6b63;
-  --icons-hover: #0e1116;
-  --links: #b3301c;
-  --inline-code-color: #0e1116;
-  --theme-popup-bg: #f7f5f0;
-  --theme-popup-border: #d6d1c5;
-  --theme-hover: #ebe6dc;
-  --quote-bg: #efebe3;
-  --quote-border: #d6d1c5;
-  --table-border-color: #ddd8cc;
-  --table-header-bg: #e6e1d6;
-  --table-alternate-bg: #f1eee7;
-  --searchbar-bg: #fffdf8;
-  --searchbar-border-color: #cfc9bc;
-  --searchresults-li-bg: #ebe6dc;
-  --search-mark-bg: #f3c2b8;
-  --footnote-highlight: #b3301c;
-  --koel-code-bg: #edeae2;
-  --koel-code-border: #ddd8cc;
-  --koel-select: #f3c2b8;
+/* Tokens copied from landing/index.html so the book and landing page match. */
+.light, .rust, html:not(.js) {
+  --paper: #fbf8f3;
+  --paper-2: #f2ede4;
+  --ink: #0b0b0c;
+  --ink-2: #48443e;
+  --ink-3: #77726a;
+  --hair: #ddd6ca;
+  --red: #b3261e;
+  --red-text: #b3261e;
+  --lav: #e3d5f4;
+  --lav-ink: #6b4f95;
+  --wash: color-mix(in oklab, var(--lav) 30%, var(--paper));
+  --search-mark-bg: var(--lav);
+  color-scheme: light;
+}
+.coal, .navy, .ayu {
+  --paper: #0e1116;
+  --paper-2: #161a21;
+  --ink: #f2eee6;
+  --ink-2: #c9c4ba;
+  --ink-3: #9a958c;
+  --hair: #2a2f38;
+  --red: #e5432e;
+  --red-text: #f26a55;
+  --lav: #463c60;
+  --lav-ink: #b9a3e0;
+  --wash: color-mix(in oklab, var(--lav) 28%, var(--paper));
+  --search-mark-bg: var(--lav);
+  color-scheme: dark;
 }
 
-.coal {
-  --bg: #0e1116;
-  --fg: #d9d5cc;
-  --sidebar-bg: #0a0d11;
-  --sidebar-fg: #b9b5ac;
-  --sidebar-non-existant: #5c6068;
-  --sidebar-active: #ff7a63;
-  --sidebar-spacer: #1d232c;
-  --sidebar-header-border-color: #e5432e;
-  --scrollbar: #3a414c;
-  --icons: #6c7380;
-  --icons-hover: #f2eee6;
-  --links: #ff7a63;
-  --inline-code-color: #f2eee6;
-  --theme-popup-bg: #151a21;
-  --theme-popup-border: #2a313b;
-  --theme-hover: #1d232c;
-  --quote-bg: #151a21;
-  --quote-border: #2a313b;
-  --table-border-color: #232a33;
-  --table-header-bg: #1d232c;
-  --table-alternate-bg: #12161c;
-  --searchbar-bg: #151a21;
-  --searchbar-fg: #f2eee6;
-  --searchbar-border-color: #2a313b;
-  --searchresults-li-bg: #1d232c;
-  --search-mark-bg: #7a2b20;
-  --footnote-highlight: #ff7a63;
-  --koel-code-bg: #151a21;
-  --koel-code-border: #232a33;
-  --koel-select: #5a2219;
+/* Map the tokens onto mdbook's variables. */
+.light, .rust, .coal, .navy, .ayu, html:not(.js) {
+  --edge: color-mix(in oklab, var(--ink) 18%, var(--paper));
+  --bg: var(--paper);
+  --fg: var(--ink);
+  --sidebar-bg: var(--paper);
+  --sidebar-fg: var(--ink-2);
+  --sidebar-non-existant: var(--ink-3);
+  --sidebar-active: var(--ink);
+  --sidebar-spacer: var(--hair);
+  --sidebar-header-border-color: var(--hair);
+  --scrollbar: var(--hair);
+  --icons: var(--ink-3);
+  --icons-hover: var(--ink);
+  --links: var(--red-text);
+  --inline-code-color: var(--ink);
+  --theme-popup-bg: var(--paper);
+  --theme-popup-border: var(--edge);
+  --theme-hover: var(--paper-2);
+  --quote-bg: var(--wash);
+  --quote-border: var(--lav-ink);
+  --table-border-color: var(--hair);
+  --table-header-bg: var(--paper-2);
+  --table-alternate-bg: var(--paper);
+  --searchbar-bg: var(--paper);
+  --searchbar-fg: var(--ink);
+  --searchbar-border-color: var(--edge);
+  --searchresults-header-fg: var(--ink-3);
+  --searchresults-border-color: var(--hair);
+  --searchresults-li-bg: var(--paper-2);
+  --footnote-highlight: var(--red-text);
 }
 
 :root {
   --mono-font: "Fragment Mono", ui-monospace, monospace;
   --code-font-size: 0.875em;
   --content-max-width: 760px;
+  --menu-bar-height: 72px;
+  --r-s: 8px;
+  --r-m: 12px;
 }
 
-html { font-synthesis: none; font-family: "Familjen Grotesk", system-ui, sans-serif; }
-body { font-size: 1.7rem; line-height: 1.65; }
-::selection { background: var(--koel-select); }
+html { font-synthesis: none; font-family: "Familjen Grotesk", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+body { font-size: 1.7rem; line-height: 1.6; }
+::selection { background: var(--lav); color: var(--ink); }
+:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
 
-.content h1, .content h2, .content h3 {
-  letter-spacing: -0.015em;
-  line-height: 1.15;
-}
-.content h1 { font-size: 3.4rem; font-weight: 750; margin-top: 2.4rem; }
-.content h2 { font-size: 2.3rem; font-weight: 700; margin-top: 4.2rem; }
-.content h3 { font-size: 1.85rem; font-weight: 650; }
+/* Headings: weight 500 with tight tracking, as on the landing page. */
+.content h1, .content h2, .content h3, .content h4 { font-weight: 500; letter-spacing: -0.02em; line-height: 1.1; }
+.content h1 { font-size: clamp(3.4rem, 3.8vw, 4.8rem); margin: 3.2rem 0 2rem; }
+.content h2 { font-size: 2.8rem; margin-top: 5.6rem; }
+.content h3 { font-size: 2.2rem; font-weight: 600; letter-spacing: -0.005em; }
 .content main a.header { color: inherit; }
+.content p, .content li { color: var(--ink-2); }
+.content strong { color: var(--ink); }
 
-.content a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+.content a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.22em; }
 .content a:hover { text-decoration-thickness: 2px; }
 
-/* Code: square panels with a hairline. */
-pre, pre > .hljs {
-  background: var(--koel-code-bg) !important;
-  border-radius: 0;
-}
-pre { border: 1px solid var(--koel-code-border); }
+/* Code panels: rounded, hairline edge, the landing page's syntax colours. */
+code, pre, .hljs { font-family: var(--mono-font); font-variant-ligatures: none; }
+pre { border: 1px solid var(--edge); border-radius: var(--r-m); overflow: hidden; }
+pre, pre > .hljs { background: var(--paper-2) !important; }
+pre > .hljs { color: var(--ink); line-height: 1.75; padding: 1.8rem 2.2rem !important; }
+.hljs-keyword, .hljs-built_in, .hljs-selector-tag { color: var(--red-text); }
+.hljs-type, .hljs-title, .hljs-title.class_, .hljs-title.function_, .hljs-class .hljs-title { color: var(--lav-ink); }
+.hljs-comment, .hljs-meta, .hljs-quote, .hljs-punctuation { color: var(--ink-3); }
+.hljs-string, .hljs-number, .hljs-literal, .hljs-symbol, .hljs-attr, .hljs-variable,
+.hljs-params, .hljs-attribute, .hljs-name, .hljs-subst, .hljs-operator { color: inherit; }
+pre > .buttons button { color: var(--ink-3); }
 :not(pre) > code.hljs, :not(pre) > code {
-  background: var(--koel-code-bg);
-  border: 1px solid var(--koel-code-border);
-  border-radius: 2px;
-  padding: 0.05em 0.3em;
+  background: var(--wash);
+  border: 0;
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+  color: var(--ink);
 }
 
-table { border-collapse: collapse; }
-table thead td, table thead th { font-weight: 650; }
+table { border-collapse: separate; border-spacing: 0; border: 1px solid var(--edge); border-radius: var(--r-m); overflow: hidden; }
+table td, table th { border: 0; border-top: 1px solid var(--hair); padding: 0.8rem 1.4rem; }
+table thead td, table thead th { border-top: 0; font-weight: 600; color: var(--ink); }
+table thead tr { background: var(--paper-2); }
 
-blockquote { border-radius: 0; }
+blockquote { margin: 2rem 0; padding: 1.4rem 2rem; border: 0; border-radius: var(--r-m); background: var(--wash); }
+blockquote p { margin: 0.4rem 0; }
+.content hr { border: 0; border-top: 1px solid var(--edge); }
 
-/* Sidebar */
-.sidebar { font-size: 1.5rem; }
-.chapter li.part-title {
-  font-size: 1.15rem;
-  font-weight: 650;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--icons);
-  margin-top: 1.6em;
-}
-.chapter li a.active { font-weight: 600; }
-
-/* Menu bar title with the mark */
+/* Menu bar: the koel wordmark on the left with a hairline under it, like the landing nav. */
+#mdbook-menu-bar { border-block-end: 1px solid var(--edge); background: var(--paper); }
+#mdbook-menu-bar.bordered { border-block-end-color: var(--edge); }
 .menu-title {
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
-  font-weight: 650;
+  justify-content: center;
+  gap: 1rem;
+  font-size: 1.7rem;
+  font-weight: 500;
+  color: var(--ink-3);
 }
-.koel-home, .koel-home:visited { display: inline-flex; color: var(--fg); }
-.koel-home svg { width: 3rem; height: auto; }
-.koel-home:focus-visible { outline: 2px solid var(--links); outline-offset: 3px; }
-code, pre, .hljs { font-variant-ligatures: none; }
+.koel-home { display: inline-flex; }
+.koel-home img { display: block; height: 32px; width: auto; }
+.koel-home .on-dark, .coal .koel-home .on-light, .navy .koel-home .on-light, .ayu .koel-home .on-light { display: none; }
+.coal .koel-home .on-dark, .navy .koel-home .on-dark, .ayu .koel-home .on-dark { display: block; }
+.koel-sep { width: 1px; height: 22px; background: var(--edge); }
+
+/* Sidebar: same paper as the page, hairline edge, lilac pill on the current chapter. */
+.sidebar { font-size: 1.55rem; border-inline-end: 1px solid var(--edge); }
+.sidebar .sidebar-scrollbox { padding: 2.4rem 1.6rem; }
+.chapter li.part-title {
+  font: 400 1.3rem var(--mono-font);
+  color: var(--ink-3);
+  margin: 2.4rem 0 0.4rem;
+}
+.chapter li a { padding: 0.3rem 0.8rem; margin-inline-start: -0.8rem; border-radius: var(--r-s); font-weight: 500; }
+.chapter li a:hover { color: var(--ink); background: var(--paper-2); }
+.chapter li a.active { color: var(--ink); background: var(--lav); }
+.chapter li a strong { color: var(--ink-3); font-weight: 500; }
+.chapter li a.active strong { color: var(--lav-ink); }
+.chapter a.current-header { color: var(--red-text); }
+.chapter li.header-item a { font-weight: 400; }
+.chapter li.header-item a.current-header { background: none; }
+
+.nav-chapters { color: var(--ink-3); }
+.nav-chapters:hover { color: var(--ink); background: none; }
+.mobile-nav-chapters { background: var(--paper-2); border-radius: var(--r-s); }
+#mdbook-searchbar { border-radius: var(--r-s); }
