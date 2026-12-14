@@ -16,3 +16,6 @@ edit-url-template = "https://github.com/justanotherbyte/koel/edit/main/book/{pat
 site-url = "/docs/"
 additional-css = ["theme/koel.css"]
 additional-js = ["theme/koel.js"]
+
+[output.html.playground]
+runnable = false
