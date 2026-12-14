@@ -1,8 +1,8 @@
-error[E0277]: expected `koel::Signal<1, Eth>` or a compatible integer, found `koel::Signal<1>`
+error[E0277]: expected `koel::Signal<1, Eth>` or a compatible integer, found `koel::Signal`
   --> tests/ui/cross_domain_op.rs:10:29
    |
 10 |         let _bad = rx_valid & en;
-   |                             ^ the trait `Operand<koel::Signal<1, Eth>>` is not implemented for `koel::Signal<1>`
+   |                             ^ the trait `Operand<koel::Signal<1, Eth>>` is not implemented for `koel::Signal`
    |
    = note: signals must match in width and clock domain
    = help: the following other types implement trait `Operand<B>`:
@@ -15,4 +15,4 @@ error[E0277]: expected `koel::Signal<1, Eth>` or a compatible integer, found `ko
              isize
              u128
            and $N others
-   = note: required for `koel::Signal<1, Eth>` to implement `BitAnd<koel::Signal<1>>`
+   = note: required for `koel::Signal<1, Eth>` to implement `BitAnd<koel::Signal>`

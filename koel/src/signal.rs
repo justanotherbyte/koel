@@ -25,7 +25,7 @@ use crate::ir::{Op, Raw, try_with_builder, with_builder};
 /// ```
 ///
 /// The default port kind is data. Only data signals support logic operations.
-pub struct Signal<const W: usize, D = Sys, K = Data>(pub(crate) Raw, PhantomData<fn() -> (D, K)>);
+pub struct Signal<const W: usize = 1, D = Sys, K = Data>(pub(crate) Raw, PhantomData<fn() -> (D, K)>);
 
 #[doc(hidden)]
 pub enum Data {}
