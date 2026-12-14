@@ -37,6 +37,7 @@ extern crate self as koel;
 mod bundle;
 mod circuit;
 mod domain;
+pub mod hdl;
 pub mod ir;
 mod mem;
 mod reg;
