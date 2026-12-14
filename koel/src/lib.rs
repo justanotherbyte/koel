@@ -40,6 +40,7 @@ extern crate self as koel;
 mod bits;
 mod bundle;
 mod circuit;
+mod comparison;
 mod domain;
 pub mod hdl;
 pub mod ir;
@@ -61,6 +62,7 @@ pub use sim::{Dut, Icarus, Logic, Verilator};
 #[doc(hidden)]
 pub mod __private {
     use crate::Signal;
+    pub use crate::comparison::{Cmp, HardwareCmp};
 
     /// `Named(x).__koel_name(n)` names `x` if it is a `Signal`, else returns it untouched.
     /// The inherent method wins over the `NameAny` trait method when it applies.

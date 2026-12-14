@@ -10,9 +10,9 @@ pub fn fsm(clk: Clock, rst: Reset, go: Signal<1>) -> (Signal<1>, Signal<1>, Sign
     let spec = RegSpec::new(clk).reset(rst);
     let state = Reg::<2>::new(&spec).reset_to(RED);
     let s = state.q();
-    let red = s.eq(RED);
-    let green = s.eq(GREEN);
-    let yellow = s.eq(YELLOW);
+    let red = s == RED;
+    let green = s == GREEN;
+    let yellow = s == YELLOW;
     let next = mux(red & go, GREEN, mux(green, YELLOW, mux(yellow, RED, s)));
     state.assign(next);
     (red, yellow, green)

@@ -1,5 +1,6 @@
 //! Proc macros for koel. Use them through the `koel` crate.
 
+mod comparisons;
 
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
@@ -21,6 +22,9 @@ use syn::{
 /// `#[koel::module(outputs(a, b))]` names the ports. Generic parameters move
 /// to `circuit`: `fn add<const N: usize>` gives `add::circuit::<4>()`.
 /// Every `let x = ...;` holding a `Signal` names that node `x`.
+/// Comparisons involving signals produce a one-bit signal. For example,
+/// `(x >= 3) & (x < 8)` builds a range check. Use explicit methods such
+/// as `x.lt(8)` inside other macro invocations and ordinary helper functions.
 #[proc_macro_attribute]
 pub fn module(attr: TokenStream, item: TokenStream) -> TokenStream {
     let mut f = syn::parse_macro_input!(item as ItemFn);
@@ -101,6 +105,7 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
         None => tail_names(f, n_out)?,
     };
 
+    comparisons::Comparisons.visit_block_mut(&mut f.block);
     NameLets.visit_block_mut(&mut f.block);
 
     let vis = &f.vis;

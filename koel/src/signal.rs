@@ -226,6 +226,15 @@ impl<const W: usize, D: Domain> Operand<Signal<W, D>> for Bits {
 
 macro_rules! from_integer {
     ($($ty:ty),*) => {$(
+        impl<const W: usize, D: Domain> crate::comparison::HardwareCmp<W, D>
+            for crate::comparison::Cmp<'_, $ty, Signal<W, D>>
+        {
+            type Right = Signal<W, D>;
+            fn operands(self) -> (Signal<W, D>, Signal<W, D>) {
+                ((*self.0).into_operand(), *self.1)
+            }
+        }
+
         impl<const W: usize, D: Domain> TryFrom<$ty> for Signal<W, D> {
             type Error = ConstantError;
             fn try_from(value: $ty) -> Result<Self, Self::Error> {
