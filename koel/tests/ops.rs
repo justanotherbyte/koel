@@ -27,6 +27,12 @@ fn ops() -> Circuit {
         output("sext", a.sext::<12>());
         output("sext_same", a.sext::<8>());
         output("const", constant::<8, Sys>(0xa5));
+        let nib = b.bits::<4>(3, 0);
+        output("with_bits_lo", a.with_bits(0, nib));
+        output("with_bits_mid", a.with_bits(2, nib));
+        output("with_bits_hi", a.with_bits(4, nib));
+        output("with_bits_full", a.with_bits(0, b));
+        output("with_bit", a.with_bit(7, b.bit(0)));
     })
 }
 
@@ -54,6 +60,11 @@ proptest! {
             ("sext", (a as u8 as i8 as i64 as u64) & m(12)),
             ("sext_same", a),
             ("const", 0xa5),
+            ("with_bits_lo", (a & 0xf0) | (b & 0xf)),
+            ("with_bits_mid", (a & 0xc3) | (b & 0xf) << 2),
+            ("with_bits_hi", (a & 0x0f) | (b & 0xf) << 4),
+            ("with_bits_full", b),
+            ("with_bit", (a & 0x7f) | (b & 1) << 7),
         ] {
             prop_assert_eq!(dut.get(name), expected, "{}", name);
         }
@@ -147,6 +158,16 @@ fn invalid_literal_fails_elaboration() {
     Circuit::build("t", || {
         let a: Signal<4> = input("a");
         output("out", a + 16);
+    });
+}
+
+#[test]
+#[should_panic(expected = "with_bits: bits 8..=5 do not fit in 8 bits")]
+fn with_bits_out_of_range_fails_elaboration() {
+    Circuit::build("t", || {
+        let a: Signal<8> = input("a");
+        let nib: Signal<4> = input("nib");
+        output("out", a.with_bits(5, nib));
     });
 }
 
