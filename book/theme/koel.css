@@ -12,6 +12,7 @@
   --red-text: #b3261e;
   --lav: #e3d5f4;
   --lav-ink: #6b4f95;
+  --amber: #c27c0e;
   --wash: color-mix(in oklab, var(--lav) 30%, var(--paper));
   --search-mark-bg: var(--lav);
   color-scheme: light;
@@ -27,6 +28,7 @@
   --red-text: #f26a55;
   --lav: #463c60;
   --lav-ink: #b9a3e0;
+  --amber: #e0a43a;
   --wash: color-mix(in oklab, var(--lav) 28%, var(--paper));
   --search-mark-bg: var(--lav);
   color-scheme: dark;
@@ -117,6 +119,12 @@ table thead tr { background: var(--paper-2); }
 
 blockquote { margin: 2rem 0; padding: 1.4rem 2rem; border: 0; border-radius: var(--r-m); background: var(--wash); }
 blockquote p { margin: 0.4rem 0; }
+
+/* GitHub alerts ([!NOTE], [!WARNING], ...): a full tint per kind, never a side bar. */
+.blockquote-tag { --c: var(--lav-ink); padding: 1.4rem 2rem; border: 0; background: color-mix(in oklab, var(--c) 14%, var(--paper)); }
+.blockquote-tag-warning { --c: var(--amber); }
+.blockquote-tag-caution { --c: var(--red); }
+.blockquote-tag > .blockquote-tag-title { color: color-mix(in oklab, var(--c) 80%, var(--ink)); margin: 0 0 0.6rem; }
 .content hr { border: 0; border-top: 1px solid var(--edge); }
 
 /* Menu bar: the koel wordmark on the left with a hairline under it, like the landing nav. */
