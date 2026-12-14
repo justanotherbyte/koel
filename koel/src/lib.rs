@@ -34,6 +34,7 @@
 
 extern crate self as koel;
 
+mod bits;
 mod bundle;
 mod circuit;
 mod domain;
@@ -45,14 +46,15 @@ mod signal;
 mod sim;
 mod verilog;
 
+pub use bits::{Bits, IntoBits};
 pub use circuit::Circuit;
-pub use bundle::{Bundle, Stream, mux};
+pub use bundle::{Bundle, Operand, Stream, mux};
 pub use domain::{Async, Domain, Sys, assume_domain, sync2};
 pub use koel_macros::{Bundle, Domain, module};
 pub use mem::{Mem, MemReader};
 pub use reg::{Clock, Reg, RegSpec, Reset, Wire, reg, reg_fb};
 pub use sim::Dut;
-pub use signal::{Port, Signal, constant, input, output};
+pub use signal::{ConstantError, Port, Signal, constant, input, output};
 
 /// `dut!(name = path::to::module);` elaborates the module and binds `let mut name = Dut::new(&circuit)`.
 /// Generic modules take their arguments after the path: `dut!(name = adder::<4>);`.
@@ -101,8 +103,9 @@ pub mod prelude {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use ir::{Op, with_builder};
+    use crate::ir::{self, Op, with_builder};
+    use crate::prelude::*;
+    use crate::{Bits, Port};
 
     #[test]
     fn hash_consing_dedups_identical_nodes() {
@@ -130,7 +133,11 @@ mod tests {
             output("x", b.sext::<8>());
         });
         assert_eq!(c.nodes[2].name.as_deref(), Some("s"));
-        assert!(c.nodes.iter().any(|n| n.op == Op::Select { hi: 1, lo: 0 } && n.width == 2));
+        assert!(
+            c.nodes
+                .iter()
+                .any(|n| n.op == Op::Select { hi: 1, lo: 0 } && n.width == 2)
+        );
         assert!(c.nodes.iter().any(|n| n.op == Op::Concat && n.width == 8));
     }
 
@@ -154,7 +161,7 @@ mod tests {
     fn signal_from_other_circuit_panics() {
         let mut leaked = None;
         Circuit::build("outer", || {
-            leaked = Some(input::<Signal<4>>("a"));
+            leaked = Some(Signal::<4>::input("a"));
             Circuit::build("inner", || {
                 let _ = leaked.unwrap() + leaked.unwrap();
             });
@@ -166,15 +173,29 @@ mod tests {
         let c = Circuit::build("t", || {
             let spec = RegSpec::new(input("clk")).reset(input("rst"));
             let en: Signal<1> = input("en");
-            let cnt = reg_fb(&spec, |q: Signal<8>| q + constant(1)).enable(en).reset_to(7);
+            let cnt = reg_fb(&spec, |q: Signal<8>| q + constant(1))
+                .enable(en)
+                .reset_to(7);
             let r = Reg::<8>::new(&spec);
             let q = r.q();
             r.assign(cnt);
             output("o", reg(&spec, q));
         });
-        let regs: Vec<_> = c.nodes.iter().filter(|n| matches!(n.op, Op::Reg { .. })).collect();
+        let regs: Vec<_> = c
+            .nodes
+            .iter()
+            .filter(|n| matches!(n.op, Op::Reg { .. }))
+            .collect();
         assert_eq!(regs.len(), 3);
-        assert!(matches!(regs[0].op, Op::Reg { reset_value: 7, enable: Some(_), reset: Some(_), .. }));
+        assert!(matches!(
+            regs[0].op,
+            Op::Reg {
+                ref reset_value,
+                enable: Some(_),
+                reset: Some(_),
+                ..
+            } if *reset_value == 7
+        ));
         assert!(regs.iter().all(|r| r.inputs.len() == 1));
     }
 
@@ -193,7 +214,7 @@ mod tests {
     #[should_panic(expected = "not a register")]
     fn enable_on_non_register_rejected() {
         Circuit::build("t", || {
-            input::<Signal<4>>("a").enable(input("en"));
+            Signal::<4>::input("a").enable(input("en"));
         });
     }
 
@@ -247,7 +268,11 @@ mod tests {
             output("y", z & x);
         });
         let mut names: Vec<_> = c.order.iter().map(|&i| c.names[i.0].clone()).collect();
-        assert!(names.contains(&"a_1".into()) && names.contains(&"y_1".into()) && names.contains(&"_t0".into()));
+        assert!(
+            names.contains(&"a_1".into())
+                && names.contains(&"y_1".into())
+                && names.contains(&"_t0".into())
+        );
         names.sort();
         names.dedup();
         assert_eq!(names.len(), c.order.len());
@@ -263,11 +288,47 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "outside 1..=64")]
-    fn width_over_64_rejected() {
+    #[should_panic(expected = "has width 0")]
+    fn width_zero_rejected() {
         Circuit::build("t", || {
-            with_builder(|b| b.push(Op::Input("a".into()), &[], 65));
+            with_builder(|b| b.push(Op::Input("a".into()), &[], 0));
         });
+    }
+
+    #[test]
+    fn wide_constants_and_reset_values_print_as_hex() {
+        let c = Circuit::build("t", || {
+            let spec = RegSpec::new(input("clk")).reset(input("rst"));
+            let k: Signal<512> = constant(Bits::from_hex("1_0000_0000_0000_0000"));
+            let q = reg(&spec, k).reset_to(Bits::ones(512));
+            output("o", q + 1);
+        });
+        let v = crate::hdl::verilog::emit(&c);
+        assert!(v.contains("512'h10000000000000000"), "{v}");
+        assert!(v.contains(&format!("512'h{}", "f".repeat(128))), "{v}");
+        assert!(v.contains("512'd1"), "{v}");
+    }
+
+    #[test]
+    #[should_panic(expected = "reset value 0x100 needs 9 bits, more than the register's 8")]
+    fn too_wide_reset_value_rejected() {
+        Circuit::build("t", || {
+            let spec = RegSpec::new(input("clk")).reset(input("rst"));
+            let q: Signal<8> = reg(&spec, input("d")).reset_to(0x100);
+            output("o", q);
+        });
+    }
+
+    #[test]
+    fn wide_constants_dedup_by_value() {
+        let c = Circuit::build("t", || {
+            let a: Signal<200> = constant(Bits::from(5u64));
+            let b: Signal<200> = constant(5u128);
+            let n: Signal<8> = constant(5);
+            assert_eq!(a.0.id, b.0.id);
+            assert_ne!(a.0.id, n.0.id);
+        });
+        assert_eq!(c.nodes.len(), 2);
     }
 
     #[test]

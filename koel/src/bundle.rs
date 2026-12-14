@@ -34,9 +34,33 @@ pub(crate) fn leaves<D, B: Bundle<D>>(b: &B) -> Vec<Raw> {
     v
 }
 
+/// A matching signal or bundle, or an integer constant for a signal.
+/// Restrict conversions so one signal branch determines the type of a nested mux.
+#[diagnostic::on_unimplemented(
+    message = "expected `{B}` or a compatible integer, found `{Self}`",
+    note = "signals must match in width and clock domain"
+)]
+pub trait Operand<B> {
+    /// Elaborate this operand, panicking if an integer does not fit.
+    fn into_operand(self) -> B;
+}
+
+impl<B> Operand<B> for B {
+    fn into_operand(self) -> B {
+        self
+    }
+}
+
 /// `sel ? a : b`, field by field for a bundle.
-pub fn mux<D: Domain, B: Bundle<D>>(sel: Signal<1, D>, a: B, b: B) -> B {
-    let (a, b) = (leaves(&a), leaves(&b));
+/// Either signal branch may be an integer. Give the result a signal type
+/// when both branches are integers.
+pub fn mux<D: Domain, B: Bundle<D>>(
+    sel: Signal<1, D>,
+    a: impl Operand<B>,
+    b: impl Operand<B>,
+) -> B {
+    let a = leaves(&a.into_operand());
+    let b = leaves(&b.into_operand());
     let mut i = 0;
     B::from_leaves(&mut |w| {
         let r = with_builder(|bld| bld.push(Op::Mux, &[sel.0, a[i], b[i]], w));

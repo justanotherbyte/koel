@@ -14,8 +14,8 @@ impl<'a> Dut<'a> {
     pub fn new(c: &'a Circuit) -> Self {
         let mut v = vec![0; c.nodes.len()];
         for &id in &c.order {
-            if let Op::Reg { reset_value, .. } = c.node(id).op {
-                v[id.0] = reset_value;
+            if let Op::Reg { ref reset_value, .. } = c.node(id).op {
+                v[id.0] = reset_value.to_u64().unwrap();
             }
         }
         let mut dut = Dut { c, v, words: HashMap::new() };
@@ -54,7 +54,7 @@ impl<'a> Dut<'a> {
             let out = match &n.op {
                 Op::Input(_) | Op::Reg { .. } | Op::Mem { .. } => continue,
                 Op::MemRead => self.words.get(&(n.inputs[0], a(1))).copied().unwrap_or(0),
-                Op::Const(c) => *c,
+                Op::Const(c) => c.to_u64().unwrap(),
                 Op::Add => a(0).wrapping_add(a(1)) & m,
                 Op::Sub => a(0).wrapping_sub(a(1)) & m,
                 Op::And => a(0) & a(1),
@@ -92,10 +92,10 @@ impl<'a> Dut<'a> {
                 }
                 continue;
             }
-            let Op::Reg { reset, reset_value, enable, .. } = n.op else { continue };
+            let Op::Reg { reset, ref reset_value, enable, .. } = n.op else { continue };
             let high = |s: Option<NodeId>, default| s.map_or(default, |s| self.v[s.0] != 0);
             let value = if high(reset, false) {
-                reset_value
+                reset_value.to_u64().unwrap()
             } else if high(enable, true) {
                 self.v[n.inputs[0].0]
             } else {

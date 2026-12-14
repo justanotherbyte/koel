@@ -1,39 +1,43 @@
+use std::marker::PhantomData;
+
+use crate::bits::{Bits, IntoBits};
 use crate::bundle::{Bundle, leaves};
 use crate::domain::{Domain, Sys};
 use crate::ir::{Builder, Op, Raw, with_builder};
 use crate::signal::{Port, Signal, node};
-use std::marker::PhantomData;
+
+#[doc(hidden)]
+pub enum ClockKind {}
+#[doc(hidden)]
+pub enum ResetKind {}
 
 /// Clock input for domain `D`. Registers trigger on its rising edge.
-#[derive(Debug)]
-pub struct Clock<D = Sys>(pub(crate) Raw, PhantomData<fn() -> D>);
+///
+/// ```compile_fail
+/// use koel::prelude::*;
+/// let clk: Clock = input("clk");
+/// let _ = !clk;
+/// ```
+pub type Clock<D = Sys> = Signal<1, D, ClockKind>;
 
 /// Synchronous, active-high reset input, sampled by domain `D`'s clock.
-#[derive(Debug)]
-pub struct Reset<D = Sys>(Raw, PhantomData<fn() -> D>);
-
-impl<D> Clone for Clock<D> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-impl<D> Copy for Clock<D> {}
-impl<D> Clone for Reset<D> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-impl<D> Copy for Reset<D> {}
+///
+/// ```compile_fail
+/// use koel::prelude::*;
+/// let rst: Reset = input("rst");
+/// let _ = RegSpec::new(rst);
+/// ```
+pub type Reset<D = Sys> = Signal<1, D, ResetKind>;
 
 impl<D: Domain> Port for Clock<D> {
     fn input(name: &str) -> Self {
-        Clock(Signal::<1, D>::input(name).0, PhantomData)
+        Self::input_node(name)
     }
 }
 
 impl<D: Domain> Port for Reset<D> {
     fn input(name: &str) -> Self {
-        Reset(Signal::<1, D>::input(name).0, PhantomData)
+        Self::input_node(name)
     }
 }
 
@@ -54,11 +58,18 @@ impl<D> Copy for RegSpec<D> {}
 
 impl<D: Domain> RegSpec<D> {
     pub fn new(clk: Clock<D>) -> Self {
-        RegSpec { clock: clk.0, reset: None, _d: PhantomData }
+        RegSpec {
+            clock: clk.0,
+            reset: None,
+            _d: PhantomData,
+        }
     }
 
     pub fn reset(self, rst: Reset<D>) -> Self {
-        RegSpec { reset: Some(rst.0), ..self }
+        RegSpec {
+            reset: Some(rst.0),
+            ..self
+        }
     }
 }
 
@@ -67,13 +78,26 @@ pub(crate) fn new_reg<D>(spec: &RegSpec<D>, w: usize, async_reg: bool) -> Raw {
     with_builder(|b| {
         let clock = b.own(spec.clock);
         let reset = spec.reset.map(|r| b.own(r));
-        b.push(Op::Reg { clock, reset, reset_value: 0, enable: None, async_reg }, &[], w)
+        b.push(
+            Op::Reg {
+                clock,
+                reset,
+                reset_value: Bits::zero(w),
+                enable: None,
+                async_reg,
+            },
+            &[],
+            w,
+        )
     })
 }
 
 fn reg_op(b: &mut Builder, r: Raw) -> &mut Op {
     let n = b.node_mut(r);
-    assert!(matches!(n.op, Op::Reg { .. }), "koel: `enable`/`reset_to` called on a signal that is not a register");
+    assert!(
+        matches!(n.op, Op::Reg { .. }),
+        "koel: `enable`/`reset_to` called on a signal that is not a register"
+    );
     &mut n.op
 }
 
@@ -86,7 +110,16 @@ fn set_enable(r: Raw, en: Raw) {
     })
 }
 
-fn set_reset_value(r: Raw, v: u64) {
+#[track_caller]
+fn set_reset_value(r: Raw, w: usize, v: impl IntoBits) {
+    let v = v.into_bits();
+    assert!(
+        v.min_width() <= w,
+        "koel: reset value {v:#x} needs {} bits, more than the register's {w}",
+        v.min_width()
+    );
+    // Store at the register's width, like `Op::Const`.
+    let v = v.zext(w);
     with_builder(|b| {
         if let Op::Reg { reset_value, .. } = reg_op(b, r) {
             *reset_value = v;
@@ -122,9 +155,10 @@ impl<const W: usize, D: Domain> Reg<W, D> {
         self
     }
 
-    /// Value loaded while reset is high (default 0).
-    pub fn reset_to(self, v: u64) -> Self {
-        set_reset_value(self.0, v);
+    /// Value loaded while reset is high (default 0). Any width up to `W`.
+    #[track_caller]
+    pub fn reset_to(self, v: impl IntoBits) -> Self {
+        set_reset_value(self.0, W, v);
         self
     }
 
@@ -182,9 +216,10 @@ impl<const W: usize, D: Domain> Signal<W, D> {
         self
     }
 
-    /// Only valid on a register output (from `reg`/`reg_fb`).
-    pub fn reset_to(self, v: u64) -> Self {
-        set_reset_value(self.0, v);
+    /// Only valid on a register output (from `reg`/`reg_fb`). Any width up to `W`.
+    #[track_caller]
+    pub fn reset_to(self, v: impl IntoBits) -> Self {
+        set_reset_value(self.0, W, v);
         self
     }
 }

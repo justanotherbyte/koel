@@ -98,7 +98,13 @@ pub(crate) fn identifier(raw: &str) -> Cow<'_, str> {
     }
 }
 
-fn literal(width: usize, value: &u64) -> String { format!("{width}'d{value}") }
+/// `8'd5` while the value fits a `u64`, `512'h...` beyond.
+fn literal(width: usize, value: &crate::Bits) -> String {
+    match value.to_u64() {
+        Some(v) => format!("{width}'d{v}"),
+        None => format!("{width}'h{value:x}"),
+    }
+}
 
 // Both dialects share the same expressions and clock grouping.
 pub(super) struct Dialect {

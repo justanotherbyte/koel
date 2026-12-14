@@ -41,7 +41,14 @@ impl<const W: usize, const A: usize, D: Domain> Mem<W, A, D> {
     pub fn new(clk: Clock<D>) -> Self {
         let raw = with_builder(|b| {
             let clock = b.own(clk.0);
-            b.push(Op::Mem { clock, addr_bits: A }, &[], W)
+            b.push(
+                Op::Mem {
+                    clock,
+                    addr_bits: A,
+                },
+                &[],
+                W,
+            )
         });
         Self(MemReader(raw, PhantomData))
     }

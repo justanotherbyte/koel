@@ -3,9 +3,9 @@
 //! synchroniser is a type error. [`sync2`] and [`assume_domain`] are the only
 //! ways to move a signal to another domain.
 
+use crate::ir::with_builder;
 use crate::reg::{RegSpec, new_reg};
 use crate::signal::Signal;
-use crate::ir::with_builder;
 
 /// A clock domain. Declare one per clock: `#[derive(Domain)] struct Eth;`.
 #[diagnostic::on_unimplemented(

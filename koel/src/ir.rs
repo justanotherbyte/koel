@@ -1,11 +1,13 @@
 //! Circuit IR: an arena of nodes, built through a thread-local builder stack.
 
+use crate::Bits;
 use smallvec::SmallVec;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-pub const MAX_WIDTH: usize = 64;
+/// Memories are indexed by a `u64` address.
+pub const MAX_ADDR_BITS: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NodeId(pub usize);
@@ -16,7 +18,7 @@ pub struct CircuitId(usize);
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Op {
     Input(String),
-    Const(u64),
+    Const(Bits),
     Add,
     Sub,
     And,
@@ -29,15 +31,27 @@ pub enum Op {
     Mux,
     /// inputs: most significant first.
     Concat,
-    Select { hi: usize, lo: usize },
+    Select {
+        hi: usize,
+        lo: usize,
+    },
     Zext,
     Sext,
     /// inputs: `[d]` once assigned. Synchronous, active-high reset.
-    Reg { clock: NodeId, reset: Option<NodeId>, reset_value: u64, enable: Option<NodeId>, async_reg: bool },
+    Reg {
+        clock: NodeId,
+        reset: Option<NodeId>,
+        reset_value: Bits,
+        enable: Option<NodeId>,
+        async_reg: bool,
+    },
     /// inputs: `[d]` once assigned.
     Wire,
     /// inputs: [write enable, address, data] once connected.
-    Mem { clock: NodeId, addr_bits: usize },
+    Mem {
+        clock: NodeId,
+        addr_bits: usize,
+    },
     /// inputs: [memory, address]. Combinational read.
     MemRead,
     Output(String),
@@ -57,11 +71,19 @@ impl Node {
     /// Every node this one reads, including a register's clock/reset/enable.
     pub fn deps(&self) -> impl Iterator<Item = NodeId> + '_ {
         let extra = match &self.op {
-            Op::Reg { clock, reset, enable, .. } => [Some(*clock), *reset, *enable],
+            Op::Reg {
+                clock,
+                reset,
+                enable,
+                ..
+            } => [Some(*clock), *reset, *enable],
             Op::Mem { clock, .. } => [Some(*clock), None, None],
             _ => [None; 3],
         };
-        self.inputs.iter().copied().chain(extra.into_iter().flatten())
+        self.inputs
+            .iter()
+            .copied()
+            .chain(extra.into_iter().flatten())
     }
 
     /// Storage and wires start with no inputs until connected.
@@ -78,20 +100,24 @@ impl Node {
 }
 
 pub(crate) fn mask(width: usize) -> u64 {
-    if width >= 64 { u64::MAX } else { (1 << width) - 1 }
+    if width >= 64 {
+        u64::MAX
+    } else {
+        (1 << width) - 1
+    }
 }
 
 /// Width rules for one node. Pending nodes skip input checks.
 pub(crate) fn check_node(id: NodeId, node: &Node, nodes: &[Node]) -> Result<(), String> {
     let w = node.width;
-    if !(1..=MAX_WIDTH).contains(&w) {
-        return Err(format!("width {w} of {} is outside 1..={MAX_WIDTH}", node.describe(id)));
+    if w == 0 {
+        return Err(format!("{} has width 0", node.describe(id)));
     }
     let iw: SmallVec<[usize; 3]> = node.inputs.iter().map(|i| nodes[i.0].width).collect();
     let width1 = |n: &Option<NodeId>| n.is_none_or(|n| nodes[n.0].width == 1);
     let ok = match &node.op {
         Op::Input(_) => iw.is_empty(),
-        Op::Const(v) => iw.is_empty() && v & !mask(w) == 0,
+        Op::Const(v) => iw.is_empty() && v.min_width() <= w,
         Op::Add | Op::Sub | Op::And | Op::Or | Op::Xor => iw[..] == [w, w],
         Op::Not => iw[..] == [w],
         Op::Eq | Op::Lt => iw.len() == 2 && iw[0] == iw[1] && w == 1,
@@ -99,25 +125,38 @@ pub(crate) fn check_node(id: NodeId, node: &Node, nodes: &[Node]) -> Result<(), 
         Op::Concat => !iw.is_empty() && iw.iter().sum::<usize>() == w,
         Op::Select { hi, lo } => iw.len() == 1 && lo <= hi && *hi < iw[0] && w == hi - lo + 1,
         Op::Zext | Op::Sext => iw.len() == 1 && iw[0] <= w,
-        Op::Reg { clock, reset, enable, reset_value, .. } => {
+        Op::Reg {
+            clock,
+            reset,
+            enable,
+            reset_value,
+            ..
+        } => {
             (iw.is_empty() || iw[..] == [w])
                 && width1(&Some(*clock))
                 && width1(reset)
                 && width1(enable)
-                && reset_value & !mask(w) == 0
+                && reset_value.min_width() <= w
         }
         Op::Mem { clock, addr_bits } => {
-            (1..=MAX_WIDTH).contains(addr_bits) && width1(&Some(*clock))
+            (1..=MAX_ADDR_BITS).contains(addr_bits)
+                && width1(&Some(*clock))
                 && (iw.is_empty() || iw[..] == [1, *addr_bits, w])
         }
-        Op::MemRead => iw.len() == 2 && iw[0] == w
-            && matches!(nodes[node.inputs[0].0].op, Op::Mem { addr_bits, .. } if addr_bits == iw[1]),
+        Op::MemRead => {
+            iw.len() == 2
+                && iw[0] == w
+                && matches!(nodes[node.inputs[0].0].op, Op::Mem { addr_bits, .. } if addr_bits == iw[1])
+        }
         Op::Wire | Op::Output(_) => iw.is_empty() || iw[..] == [w],
     };
     if ok {
         Ok(())
     } else {
-        Err(format!("width mismatch in {}: input widths {iw:?}, output width {w}", node.describe(id)))
+        Err(format!(
+            "width mismatch in {}: input widths {iw:?}, output width {w}",
+            node.describe(id)
+        ))
     }
 }
 
@@ -147,18 +186,29 @@ impl Builder {
     }
 
     pub(crate) fn raw(&self, id: NodeId) -> Raw {
-        Raw { id, circuit: self.id }
+        Raw {
+            id,
+            circuit: self.id,
+        }
     }
 
     /// Add a node. Identical pure nodes are hash-consed into one.
     pub(crate) fn push(&mut self, op: Op, ins: &[Raw], width: usize) -> Raw {
         let inputs: Inputs = ins.iter().map(|&r| self.own(r)).collect();
         let id = NodeId(self.nodes.len());
-        let node = Node { op, inputs, width, name: None };
+        let node = Node {
+            op,
+            inputs,
+            width,
+            name: None,
+        };
         if let Err(e) = check_node(id, &node, &self.nodes) {
             panic!("koel: {e}");
         }
-        let pure = !matches!(node.op, Op::Input(_) | Op::Output(_) | Op::Reg { .. } | Op::Mem { .. } | Op::Wire);
+        let pure = !matches!(
+            node.op,
+            Op::Input(_) | Op::Output(_) | Op::Reg { .. } | Op::Mem { .. } | Op::Wire
+        );
         if pure {
             let key = (node.op.clone(), node.inputs.clone(), width);
             if let Some(&old) = self.dedup.get(&key) {
@@ -182,13 +232,14 @@ thread_local! {
 
 /// Run `f` on the innermost circuit being elaborated.
 pub(crate) fn with_builder<R>(f: impl FnOnce(&mut Builder) -> R) -> R {
-    BUILDERS.with_borrow_mut(|stack| match stack.last_mut() {
-        Some(b) => f(b),
-        None => panic!(
-            "koel: signal used outside module elaboration; build circuits with \
-             `Circuit::build` or a `#[koel::module]` function's `circuit()`"
-        ),
-    })
+    try_with_builder(f).expect(
+        "koel: signal used outside module elaboration; build circuits with \
+         `Circuit::build` or a `#[koel::module]` function's `circuit()`",
+    )
+}
+
+pub(crate) fn try_with_builder<R>(f: impl FnOnce(&mut Builder) -> R) -> Option<R> {
+    BUILDERS.with_borrow_mut(|stack| stack.last_mut().map(f))
 }
 
 /// Push a fresh builder, run `f`, and pop it even if `f` panics.
@@ -202,7 +253,12 @@ pub(crate) fn elaborate(name: &str, f: impl FnOnce()) -> (String, Vec<Node>) {
     }
     let id = CircuitId(NEXT.fetch_add(1, Ordering::Relaxed));
     BUILDERS.with_borrow_mut(|s| {
-        s.push(Builder { id, name: name.into(), nodes: Vec::new(), dedup: HashMap::new() })
+        s.push(Builder {
+            id,
+            name: name.into(),
+            nodes: Vec::new(),
+            dedup: HashMap::new(),
+        })
     });
     let _pop = Pop;
     f();

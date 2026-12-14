@@ -1,32 +1,62 @@
-use crate::domain::{Domain, Sys};
-use crate::ir::{Op, Raw, with_builder};
 use std::fmt;
 use std::marker::PhantomData;
 use std::ops::{Add, BitAnd, BitOr, BitXor, Not, Sub};
 
+use crate::bits::Bits;
+use crate::bundle::Operand;
+use crate::domain::{Domain, Sys};
+use crate::ir::{Op, Raw, try_with_builder, with_builder};
+
 /// A `W`-bit value in clock domain `D`, in the circuit being elaborated.
 /// A cheap `Copy` handle. `D` defaults to [`Sys`]; it exists only in the
 /// Rust types and is erased in the Verilog.
-pub struct Signal<const W: usize, D = Sys>(pub(crate) Raw, PhantomData<fn() -> D>);
+///
+/// Use `try_from` for checked integer conversions during elaboration.
+/// A failed conversion leaves the circuit unchanged.
+///
+/// ```
+/// use koel::prelude::*;
+/// Circuit::build("increment", || {
+///     let a: Signal<8> = input("a");
+///     let limit = Signal::<8>::try_from(200).unwrap();
+///     assert!(Signal::<8>::try_from(256).is_err());
+///     output("y", mux(a.lt(limit), a + 1, 0));
+/// });
+/// ```
+///
+/// The default port kind is data. Only data signals support logic operations.
+pub struct Signal<const W: usize, D = Sys, K = Data>(pub(crate) Raw, PhantomData<fn() -> (D, K)>);
 
-impl<const W: usize, D> Clone for Signal<W, D> {
+#[doc(hidden)]
+pub enum Data {}
+
+// Deriving these would require the domain and port markers to be Clone + Copy.
+impl<const W: usize, D, K> Clone for Signal<W, D, K> {
     fn clone(&self) -> Self {
         *self
     }
 }
-impl<const W: usize, D> Copy for Signal<W, D> {}
+impl<const W: usize, D, K> Copy for Signal<W, D, K> {}
 
-impl<const W: usize, D> fmt::Debug for Signal<W, D> {
+impl<const W: usize, D, K> fmt::Debug for Signal<W, D, K> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Signal<{W}, {}>({:?})", std::any::type_name::<D>(), self.0.id)
+        f.debug_tuple(std::any::type_name::<Self>())
+            .field(&self.0.id)
+            .finish()
     }
 }
 
-impl<const W: usize, D> Signal<W, D> {
+impl<const W: usize, D, K> Signal<W, D, K> {
     pub(crate) fn from_raw(r: Raw) -> Self {
         Signal(r, PhantomData)
     }
 
+    pub(crate) fn input_node(name: &str) -> Self {
+        Self::from_raw(with_builder(|b| b.push(Op::Input(name.into()), &[], W)))
+    }
+}
+
+impl<const W: usize, D> Signal<W, D> {
     /// Name this node in generated Verilog. Overwrites an earlier name.
     pub fn named(self, name: &str) -> Self {
         with_builder(|b| b.node_mut(self.0).name = Some(name.into()));
@@ -51,10 +81,10 @@ pub(crate) fn node<const O: usize, D>(op: Op, ins: &[Raw]) -> Signal<O, D> {
 
 macro_rules! binop {
     ($($trait:ident $method:ident $op:ident),*) => {$(
-        impl<const W: usize, D: Domain> $trait for Signal<W, D> {
+        impl<const W: usize, D: Domain, R: Operand<Self>> $trait<R> for Signal<W, D> {
             type Output = Signal<W, D>;
-            fn $method(self, rhs: Self) -> Self {
-                node(Op::$op, &[self.0, rhs.0])
+            fn $method(self, rhs: R) -> Self {
+                node(Op::$op, &[self.0, rhs.into_operand().0])
             }
         }
     )*};
@@ -69,13 +99,33 @@ impl<const W: usize, D: Domain> Not for Signal<W, D> {
 }
 
 impl<const W: usize, D: Domain> Signal<W, D> {
-    pub fn eq(self, rhs: Self) -> Signal<1, D> {
-        node(Op::Eq, &[self.0, rhs.0])
+    pub fn eq(self, rhs: impl Operand<Self>) -> Signal<1, D> {
+        node(Op::Eq, &[self.0, rhs.into_operand().0])
     }
 
     /// Unsigned less-than.
-    pub fn lt(self, rhs: Self) -> Signal<1, D> {
-        node(Op::Lt, &[self.0, rhs.0])
+    pub fn lt(self, rhs: impl Operand<Self>) -> Signal<1, D> {
+        node(Op::Lt, &[self.0, rhs.into_operand().0])
+    }
+
+    /// Not equal.
+    pub fn ne(self, rhs: impl Operand<Self>) -> Signal<1, D> {
+        !self.eq(rhs)
+    }
+
+    /// Unsigned greater-than.
+    pub fn gt(self, rhs: impl Operand<Self>) -> Signal<1, D> {
+        rhs.into_operand().lt(self)
+    }
+
+    /// Unsigned less-than or equal.
+    pub fn le(self, rhs: impl Operand<Self>) -> Signal<1, D> {
+        !self.gt(rhs)
+    }
+
+    /// Unsigned greater-than or equal.
+    pub fn ge(self, rhs: impl Operand<Self>) -> Signal<1, D> {
+        !self.lt(rhs)
     }
 
     /// Zero-extend to `N` bits. Panics at elaboration if `N < W`.
@@ -104,10 +154,95 @@ impl<const W: usize, D: Domain> Signal<W, D> {
     }
 }
 
-/// A constant in any domain; the domain is inferred from where it is used.
-pub fn constant<const W: usize, D: Domain>(value: u64) -> Signal<W, D> {
-    node(Op::Const(value), &[])
+/// Why an integer could not be elaborated as a signal.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ConstantError {
+    /// The signal width is 0.
+    InvalidWidth(usize),
+    /// The integer is negative or larger than the unsigned signal can hold.
+    OutOfRange { value: String, width: usize },
+    /// No circuit is being built on this thread.
+    OutsideElaboration,
 }
+
+impl fmt::Display for ConstantError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidWidth(w) => write!(f, "width {w} is invalid, signals are at least 1 bit"),
+            Self::OutOfRange { value, width } => {
+                write!(f, "constant {value} does not fit in {width} unsigned bits")
+            }
+            Self::OutsideElaboration => f.write_str("constant used outside module elaboration"),
+        }
+    }
+}
+
+impl std::error::Error for ConstantError {}
+
+/// Create a constant in the inferred clock domain.
+///
+/// # Panics
+/// Panics outside elaboration or if the width or value is invalid.
+/// Use `Signal::try_from` for a checked conversion.
+/// Integers of any type and [`Bits`] of any width up to `W` work: `constant(1)`,
+/// `constant(Bits::from_hex("dead_beef"))`. Narrower values are zero-extended.
+pub fn constant<const W: usize, D: Domain>(value: impl Operand<Signal<W, D>>) -> Signal<W, D> {
+    value.into_operand()
+}
+
+/// `value` is `None` for a negative integer.
+fn checked_constant<const W: usize, D: Domain>(
+    value: Option<Bits>,
+    shown: impl fmt::Display,
+) -> Result<Signal<W, D>, ConstantError> {
+    if W == 0 {
+        return Err(ConstantError::InvalidWidth(W));
+    }
+    let shown = shown.to_string();
+    let bits = value
+        .filter(|b| b.min_width() <= W)
+        .ok_or(ConstantError::OutOfRange {
+            value: shown,
+            width: W,
+        })?
+        .zext(W);
+    try_with_builder(|b| Signal::from_raw(b.push(Op::Const(bits), &[], W)))
+        .ok_or(ConstantError::OutsideElaboration)
+}
+
+impl<const W: usize, D: Domain> TryFrom<Bits> for Signal<W, D> {
+    type Error = ConstantError;
+    fn try_from(value: Bits) -> Result<Self, Self::Error> {
+        let shown = format!("{value:#x}");
+        checked_constant(Some(value), shown)
+    }
+}
+
+impl<const W: usize, D: Domain> Operand<Signal<W, D>> for Bits {
+    fn into_operand(self) -> Signal<W, D> {
+        Signal::try_from(self).unwrap_or_else(|err| panic!("koel: {err}"))
+    }
+}
+
+macro_rules! from_integer {
+    ($($ty:ty),*) => {$(
+        impl<const W: usize, D: Domain> TryFrom<$ty> for Signal<W, D> {
+            type Error = ConstantError;
+            fn try_from(value: $ty) -> Result<Self, Self::Error> {
+                checked_constant(u128::try_from(value).ok().map(Bits::from), value)
+            }
+        }
+
+        impl<const W: usize, D: Domain> Operand<Signal<W, D>> for $ty {
+            fn into_operand(self) -> Signal<W, D> {
+                Signal::try_from(self).unwrap_or_else(|err| panic!("koel: {err}"))
+            }
+        }
+    )*};
+}
+from_integer!(
+    u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize
+);
 
 /// Types that can be a module input port.
 pub trait Port {
@@ -116,13 +251,19 @@ pub trait Port {
 
 impl<const W: usize, D> Port for Signal<W, D> {
     fn input(name: &str) -> Self {
-        node(Op::Input(name.into()), &[])
+        Self::input_node(name)
     }
 }
 
-/// Declare an input port.
-pub fn input<P: Port>(name: &str) -> P {
-    P::input(name)
+/// Declare an input port. A matching operand can infer its width and domain.
+///
+/// For an explicit type, use `Signal::<8>::input("a")` with [`Port`] in scope.
+/// Generic code over `P: Port` can call `P::input(name)`.
+pub fn input<const W: usize, D, K>(name: &str) -> Signal<W, D, K>
+where
+    Signal<W, D, K>: Port,
+{
+    Port::input(name)
 }
 
 /// Declare an output port driven by `s`.

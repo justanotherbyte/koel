@@ -23,7 +23,12 @@ impl Circuit {
         let live = live_nodes(&nodes);
         let order = topo_sort(&nodes, &live);
         let names = unique_names(&nodes, &order);
-        Circuit { name, nodes, order, names }
+        Circuit {
+            name,
+            nodes,
+            order,
+            names,
+        }
     }
 
     pub fn node(&self, id: NodeId) -> &Node {
@@ -39,7 +44,10 @@ fn check_assigned(nodes: &[Node]) {
                 Op::Mem { .. } => "memory",
                 _ => "register",
             };
-            panic!("koel: {kind} {} declared but never assigned", n.describe(NodeId(i)));
+            panic!(
+                "koel: {kind} {} declared but never assigned",
+                n.describe(NodeId(i))
+            );
         }
     }
 }
@@ -140,7 +148,13 @@ fn unique_names(nodes: &[Node], order: &[NodeId]) -> Vec<String> {
         }
         let name = match &nodes[id.0].name {
             Some(base) => (0..)
-                .map(|k| if k == 0 { base.clone() } else { format!("{base}_{k}") })
+                .map(|k| {
+                    if k == 0 {
+                        base.clone()
+                    } else {
+                        format!("{base}_{k}")
+                    }
+                })
                 .find(|c| !used.contains(c))
                 .unwrap(),
             None => loop {
