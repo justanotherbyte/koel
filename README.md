@@ -1,4 +1,4 @@
-# koel
+# ![koel](.github/banner.png)
 
 koel is an eDSL for writing Rust that describes hardware. You build a circuit in Rust, then emit Verilog or simulate it.
 
