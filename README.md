@@ -20,6 +20,16 @@ fn main() {
 
 More examples are in [`koel/examples`](koel/examples).
 
+## Credits
+
+Koel is built off of my own thoughts and ideas regarding what I think makes a good eDSL. This doesn't mean I don't take inspiration from other popular eDSLs. Most notably:
+
+- [Chisel](https://www.chisel-lang.org/)
+- [rHDL](https://github.com/samitbasu/rhdl)
+- [HardCaml](https://github.com/janestreet/hardcaml)
+
+If you're interested in eDSLs for hardware design, you should definitely check these out before you try koel.
+
 ## License
 
 MIT OR Apache-2.0
