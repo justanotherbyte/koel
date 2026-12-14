@@ -6,35 +6,57 @@ fn m(w: u32) -> u64 {
     if w == 64 { u64::MAX } else { (1 << w) - 1 }
 }
 
-/// Build `out = f(a, b)` over 8-bit inputs and simulate it.
-fn run2<const O: usize>(f: fn(Signal<8>, Signal<8>) -> Signal<O>, a: u64, b: u64) -> u64 {
-    let c = Circuit::build("t", || output("out", f(input("a"), input("b"))));
-    let mut dut = Dut::new(&c);
-    dut.set("a", a);
-    dut.set("b", b);
-    dut.eval();
-    dut.get("out")
+/// Every op over 8-bit inputs `a` and `b`, one output each.
+fn ops() -> Circuit {
+    Circuit::build("ops", || {
+        let a: Signal<8> = input("a");
+        let b: Signal<8> = input("b");
+        output("add", a + b);
+        output("sub", a - b);
+        output("and", a & b);
+        output("or", a | b);
+        output("xor", a ^ b);
+        output("not", !a);
+        output("eq", a.eq(b));
+        output("lt", a.lt(b));
+        output("mux", mux(a.bit(0), a, b));
+        output("cat", a.concat::<8, 16>(b));
+        output("bits", a.bits::<5>(6, 2));
+        output("bit", a.bit(7));
+        output("zext", a.zext::<12>());
+        output("sext", a.sext::<12>());
+        output("sext_same", a.sext::<8>());
+        output("const", constant::<8, Sys>(0xa5));
+    })
 }
 
 proptest! {
     #[test]
     fn binary_ops(a in 0u64..256, b in 0u64..256) {
-        prop_assert_eq!(run2(|a, b| a + b, a, b), (a + b) & 0xff);
-        prop_assert_eq!(run2(|a, b| a - b, a, b), a.wrapping_sub(b) & 0xff);
-        prop_assert_eq!(run2(|a, b| a & b, a, b), a & b);
-        prop_assert_eq!(run2(|a, b| a | b, a, b), a | b);
-        prop_assert_eq!(run2(|a, b| a ^ b, a, b), a ^ b);
-        prop_assert_eq!(run2(|a, _| !a, a, b), !a & 0xff);
-        prop_assert_eq!(run2(|a, b| a.eq(b), a, b), (a == b) as u64);
-        prop_assert_eq!(run2(|a, b| a.lt(b), a, b), (a < b) as u64);
-        prop_assert_eq!(run2(|a, b| mux(a.bit(0), a, b), a, b), if a & 1 == 1 { a } else { b });
-        prop_assert_eq!(run2(|a, b| a.concat::<8, 16>(b), a, b), a << 8 | b);
-        prop_assert_eq!(run2(|a, _| a.bits::<5>(6, 2), a, b), (a >> 2) & 0x1f);
-        prop_assert_eq!(run2(|a, _| a.bit(7), a, b), a >> 7);
-        prop_assert_eq!(run2(|a, _| a.zext::<12>(), a, b), a);
-        prop_assert_eq!(run2(|a, _| a.sext::<12>(), a, b), (a as u8 as i8 as i64 as u64) & m(12));
-        prop_assert_eq!(run2(|a, _| a.sext::<8>(), a, b), a);
-        prop_assert_eq!(run2(|_, _| constant::<8, Sys>(0xa5), a, b), 0xa5);
+        let mut dut = Dut::<Icarus>::open(&ops()).unwrap();
+        dut.set("a", a);
+        dut.set("b", b);
+        dut.eval();
+        for (name, expected) in [
+            ("add", (a + b) & 0xff),
+            ("sub", a.wrapping_sub(b) & 0xff),
+            ("and", a & b),
+            ("or", a | b),
+            ("xor", a ^ b),
+            ("not", !a & 0xff),
+            ("eq", (a == b) as u64),
+            ("lt", (a < b) as u64),
+            ("mux", if a & 1 == 1 { a } else { b }),
+            ("cat", a << 8 | b),
+            ("bits", (a >> 2) & 0x1f),
+            ("bit", a >> 7),
+            ("zext", a),
+            ("sext", (a as u8 as i8 as i64 as u64) & m(12)),
+            ("sext_same", a),
+            ("const", 0xa5),
+        ] {
+            prop_assert_eq!(dut.get(name), expected, "{}", name);
+        }
     }
 
     #[test]
@@ -47,7 +69,7 @@ proptest! {
             output("cat", x.bits::<32>(31, 0).concat::<32, 64>(y.bits::<32>(31, 0)));
             output("sx", x.bits::<32>(31, 0).sext::<64>());
         });
-        let mut dut = Dut::new(&c);
+        let mut dut = Dut::<Icarus>::open(&c).unwrap();
         dut.set("a", a);
         dut.set("b", b);
         dut.eval();
@@ -66,8 +88,11 @@ fn register_enable_and_reset() {
         let d: Signal<4> = input("d");
         output("q", reg(&spec, d).enable(input("en")).reset_to(9));
     });
-    let mut dut = Dut::new(&c);
+    let mut dut = Dut::<Icarus>::open(&c).unwrap();
+    dut.set("rst", 1);
+    dut.step();
     assert_eq!(dut.get("q"), 9);
+    dut.set("rst", 0);
     dut.set("d", 3);
     dut.step();
     assert_eq!(dut.get("q"), 9, "enable low holds");
@@ -77,4 +102,122 @@ fn register_enable_and_reset() {
     dut.set("rst", 1);
     dut.step();
     assert_eq!(dut.get("q"), 9, "reset wins over enable");
+}
+
+#[test]
+fn integer_constants_infer_width_and_domain() {
+    #[derive(Domain)]
+    struct Slow;
+
+    let c = Circuit::build("t", || {
+        let a: Signal<8, Slow> = 40u16.try_into().unwrap();
+        output("sum", a + 2);
+        output("equal", a.eq(40usize));
+        output("max", Signal::<64>::try_from(u64::MAX).unwrap());
+    });
+    let mut dut = Dut::<Icarus>::open(&c).unwrap();
+    dut.eval();
+    assert_eq!(dut.get("sum"), 42);
+    assert_eq!(dut.get("equal"), 1);
+    assert_eq!(dut.get("max"), u64::MAX);
+}
+
+#[test]
+fn invalid_constants_return_errors_without_adding_nodes() {
+    use koel::ConstantError;
+    assert_eq!(
+        Signal::<8>::try_from(1).unwrap_err(),
+        ConstantError::OutsideElaboration
+    );
+    let c = Circuit::build("t", || {
+        assert_eq!(
+            Signal::<0>::try_from(0).unwrap_err(),
+            ConstantError::InvalidWidth(0)
+        );
+        assert!(Signal::<4>::try_from(16).is_err());
+        assert!(Signal::<64>::try_from(-1).is_err());
+        assert!(Signal::<64>::try_from(1u128 << 64).is_err());
+    });
+    assert!(c.nodes.is_empty());
+}
+
+#[test]
+#[should_panic(expected = "constant 16 does not fit in 4 unsigned bits")]
+fn invalid_literal_fails_elaboration() {
+    Circuit::build("t", || {
+        let a: Signal<4> = input("a");
+        output("out", a + 16);
+    });
+}
+
+#[test]
+fn mux_infers_signal_branches_and_preserves_bundles() {
+    #[derive(Bundle)]
+    struct Pair {
+        x: Signal<8>,
+        y: Signal<8>,
+    }
+
+    let c = Circuit::build("t", || {
+        let sel: Signal<1> = input("sel");
+        let a: Signal<8> = input("a");
+        let x = mux(sel, 1u8, a);
+        let y = mux(sel, a, 2usize);
+        let z: Signal<8> = mux(sel, 3, 4);
+        let pair = mux(sel, Pair { x, y }, Pair { x: y, y: x });
+        output("x", pair.x);
+        output("y", pair.y);
+        output("z", z);
+        output("nested", mux(sel, 0, mux(a.lt(10), a + 1, a & 7)));
+    });
+    let mut dut = Dut::<Icarus>::open(&c).unwrap();
+    dut.set("a", 8);
+    for (sel, expected) in [(0, [2, 8, 4, 9]), (1, [1, 8, 3, 0])] {
+        dut.set("sel", sel);
+        dut.eval();
+        assert_eq!(
+            ["x", "y", "z", "nested"].map(|n| dut.get(n).to_u64()),
+            expected
+        );
+    }
+}
+
+#[test]
+fn input_infers_width_and_domain_from_operands() {
+    #[derive(Domain)]
+    struct Slow;
+
+    let c = Circuit::build("t", || {
+        let a: Signal<8, Slow> = input("a");
+        let sel = input("sel");
+        let b = input("b");
+        output("sum", a + input("rhs"));
+        output("diff", a - b);
+        output("equal", a.eq(input("eq")));
+        output("less", a.lt(input("lt")));
+        output("left", mux(sel, input("x"), a));
+        output("right", mux(sel, a, input("y")));
+    });
+    let mut dut = Dut::<Icarus>::open(&c).unwrap();
+    for (name, value) in [
+        ("a", 250),
+        ("rhs", 8),
+        ("b", 10),
+        ("eq", 250),
+        ("lt", 251),
+        ("x", 42),
+        ("y", 99),
+    ] {
+        dut.set(name, value);
+    }
+    for (sel, left, right) in [(0, 250, 99), (1, 42, 250)] {
+        dut.set("sel", sel);
+        dut.eval();
+        assert_eq!(dut.get("sum"), 2);
+        assert_eq!(dut.get("diff"), 240);
+        assert_eq!(dut.get("equal"), 1);
+        assert_eq!(dut.get("less"), 1);
+        assert_eq!(dut.get("left"), left);
+        assert_eq!(dut.get("right"), right);
+    }
 }

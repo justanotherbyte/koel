@@ -17,25 +17,31 @@ struct RxState<D> {
     shift: Signal<8, D>,
 }
 
-pub fn uart_rx<D: Domain, const CLKS: u64>(spec: &RegSpec<D>, pin: Signal<1, Async>) -> Stream<8, D> {
+pub fn uart_rx<D: Domain, const CLKS: u64>(
+    spec: &RegSpec<D>,
+    pin: Signal<1, Async>,
+) -> Stream<8, D> {
     let rx = sync2(spec, pin);
     let s = reg_fb(spec, |s: RxState<D>| {
         let start = s.armed & !s.busy & !rx; // idle high, low = start bit
-        let tick = s.busy & s.baud.eq(constant(0));
-        let last = s.bit.eq(constant(9));
-        let data_bit = !s.bit.eq(constant(0)) & s.bit.lt(constant(9));
+        let tick = s.busy & s.baud.eq(0);
+        let last = s.bit.eq(9);
+        let data_bit = !s.bit.eq(0) & s.bit.lt(9);
         RxState {
             armed: s.armed | rx,
-            busy: mux(start, constant(1), mux(tick & last, constant(0), s.busy)),
+            busy: mux(start, 1, mux(tick & last, 0, s.busy)),
             // first sample lands mid start bit
-            baud: mux(start, constant(CLKS / 2), mux(tick, constant(CLKS - 1), s.baud - constant(1))),
-            bit: mux(start, constant(0), mux(tick, s.bit + constant(1), s.bit)),
+            baud: mux(start, CLKS / 2, mux(tick, CLKS - 1, s.baud - 1)),
+            bit: mux(start, 0, mux(tick, s.bit + 1, s.bit)),
             // LSB first: shift in at the top
             shift: mux(tick & data_bit, rx.concat(s.shift.bits::<7>(7, 1)), s.shift),
         }
     });
-    let valid = s.busy & s.baud.eq(constant(0)) & s.bit.eq(constant(9)) & rx; // stop bit must be high
-    Stream { valid, data: s.shift }
+    let valid = s.busy & s.baud.eq(0) & s.bit.eq(9) & rx; // stop bit must be high
+    Stream {
+        valid,
+        data: s.shift,
+    }
 }
 
 #[derive(Bundle)]
@@ -57,18 +63,25 @@ pub struct TxOut<D> {
 pub fn uart_tx<D: Domain, const CLKS: u64>(spec: &RegSpec<D>, input: Stream<8, D>) -> TxOut<D> {
     let s = reg_fb(spec, |s: TxState<D>| {
         let load = input.valid & !s.busy;
-        let tick = s.busy & s.baud.eq(constant(0));
-        let last = s.bit.eq(constant(9));
+        let tick = s.busy & s.baud.eq(0);
+        let last = s.bit.eq(9);
         let one: Signal<1, D> = constant(1);
         let framed: Signal<9, D> = one.concat(input.data);
         TxState {
-            busy: mux(load, constant(1), mux(tick & last, constant(0), s.busy)),
-            baud: mux(load | tick, constant(CLKS - 1), s.baud - constant(1)),
-            bit: mux(load, constant(0), mux(tick, s.bit + constant(1), s.bit)),
-            frame: mux(load, framed.concat(constant::<1, D>(0)), mux(tick, one.concat(s.frame.bits::<9>(9, 1)), s.frame)),
+            busy: mux(load, 1, mux(tick & last, 0, s.busy)),
+            baud: mux(load | tick, CLKS - 1, s.baud - 1),
+            bit: mux(load, 0, mux(tick, s.bit + 1, s.bit)),
+            frame: mux(
+                load,
+                framed.concat(constant::<1, D>(0)),
+                mux(tick, one.concat(s.frame.bits::<9>(9, 1)), s.frame),
+            ),
         }
     });
-    TxOut { pin: mux(s.busy, s.frame.bit(0), constant(1)), ready: !s.busy }
+    TxOut {
+        pin: mux(s.busy, s.frame.bit(0), 1),
+        ready: !s.busy,
+    }
 }
 
 #[koel::module(outputs(txd))]
@@ -80,7 +93,7 @@ pub fn uart(clk: Clock, rst: Reset, rxd: Signal<1, Async>) -> Signal<1> {
 
 /// Drive `bytes` into `rxd` with one idle bit between frames, decode `txd`, expect an echo.
 pub fn check() {
-    dut!(dut = uart);
+    let mut dut = Dut::<Icarus>::open(&uart::circuit()).unwrap();
     dut.set("rst", 1);
     dut.step();
     dut.set("rst", 0);
@@ -88,11 +101,11 @@ pub fn check() {
 
     let sent = [0x00, 0xff, 0x55, 0xa5, 0x3c, 0x81];
     let mut line = Vec::new(); // txd, one sample per cycle
-    let mut drive = |dut: &mut Dut, level: u64| {
+    let mut drive = |dut: &mut Dut<Icarus>, level: u64| {
         for _ in 0..CLKS_PER_BIT {
             dut.set("rxd", level);
             dut.step();
-            line.push(dut.get("txd"));
+            line.push(dut.get("txd").to_u64());
         }
     };
     drive(&mut dut, 1); // idle line arms RX
@@ -128,7 +141,7 @@ pub fn check() {
 
 #[allow(dead_code)]
 fn main() {
-    print!("{}", uart::circuit().to_verilog());
+    print!("{}", koel::hdl::verilog::emit(&uart::circuit()));
     check();
     println!("// simulation passed");
 }

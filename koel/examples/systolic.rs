@@ -8,7 +8,7 @@ fn mul(a: Signal<4>, b: Signal<4>) -> Signal<16> {
     let mut shifted = a.zext::<16>();
     let mut sum: Signal<16> = constant(0);
     for i in 0..4 {
-        sum = sum + mux(b.bit(i), shifted, constant(0));
+        sum = sum + mux(b.bit(i), shifted, 0);
         shifted = shifted + shifted;
     }
     sum
@@ -45,7 +45,7 @@ pub fn systolic(
 pub fn check() {
     let a = [[1, 2], [3, 4]];
     let b = [[5, 6], [7, 8]];
-    dut!(dut = systolic);
+    let mut dut = Dut::<Icarus>::open(&systolic::circuit()).unwrap();
     dut.set("rst", 1);
     dut.step();
     dut.set("rst", 0);
@@ -59,13 +59,13 @@ pub fn check() {
         dut.set("b1", bt(1, t));
         dut.step();
     }
-    let c = ["c00", "c01", "c10", "c11"].map(|n| dut.get(n));
+    let c = ["c00", "c01", "c10", "c11"].map(|n| dut.get(n).to_u64());
     assert_eq!(c, [19, 22, 43, 50]);
 }
 
 #[allow(dead_code)]
 fn main() {
-    print!("{}", systolic::circuit().to_verilog());
+    print!("{}", koel::hdl::verilog::emit(&systolic::circuit()));
     check();
     println!("// simulation passed");
 }

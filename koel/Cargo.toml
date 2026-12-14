@@ -12,6 +12,7 @@ categories = ["development-tools", "simulation"]
 
 [dependencies]
 smallvec = "1.13"
+libloading = "0.8"
 koel-macros = { path = "../koel-macros", version = "0.1.0" }
 
 [dev-dependencies]

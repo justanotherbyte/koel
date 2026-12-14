@@ -1,6 +1,6 @@
 ---
 source: koel/tests/examples.rs
-expression: c.to_verilog()
+expression: koel::hdl::verilog::emit(&c)
 ---
 module systolic (
   input wire [0:0] clk,

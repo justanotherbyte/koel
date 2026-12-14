@@ -40,7 +40,11 @@ fn early_return<const SKIP: bool>(a: Signal<4>) -> (Signal<4>, Signal<4>) {
 }
 
 #[koel::module]
-fn full_adder<D: Domain>(a: Signal<1, D>, b: Signal<1, D>, cin: Signal<1, D>) -> (Signal<1, D>, Signal<1, D>) {
+fn full_adder<D: Domain>(
+    a: Signal<1, D>,
+    b: Signal<1, D>,
+    cin: Signal<1, D>,
+) -> (Signal<1, D>, Signal<1, D>) {
     let axb = a ^ b;
     let sum = axb ^ cin;
     let cout = (a & b) | (axb & cin);
@@ -88,7 +92,10 @@ fn tuple_names_from_tail() {
 
 #[test]
 fn early_return_with_same_names() {
-    assert_eq!(port_names(&early_return::circuit::<true>()), ["a", "x", "y"]);
+    assert_eq!(
+        port_names(&early_return::circuit::<true>()),
+        ["a", "x", "y"]
+    );
 }
 
 #[derive(Domain)]
@@ -98,15 +105,19 @@ struct Eth;
 fn generic_domain_module() {
     let c = full_adder::circuit::<Eth>();
     assert_eq!(port_names(&c), ["a", "b", "cin", "sum", "cout"]);
-    assert_eq!(c.to_verilog(), full_adder::circuit::<Sys>().to_verilog());
-    dut!(d = full_adder::<Sys>);
+    assert_eq!(
+        koel::hdl::verilog::emit(&c),
+        koel::hdl::verilog::emit(&full_adder::circuit::<Sys>())
+    );
+    let mut d = Dut::<Icarus>::open(&full_adder::circuit::<Sys>()).unwrap();
     for (a, b, cin) in [(1, 1, 1), (1, 0, 0), (0, 1, 1)] {
         d.set("a", a);
         d.set("b", b);
         d.set("cin", cin);
         d.eval();
         let total = a + b + cin;
-        assert_eq!((d.get("sum"), d.get("cout")), (total & 1, total >> 1));
+        assert_eq!(d.get("sum"), total & 1);
+        assert_eq!(d.get("cout"), total >> 1);
     }
 }
 

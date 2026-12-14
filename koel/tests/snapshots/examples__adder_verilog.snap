@@ -1,6 +1,6 @@
 ---
 source: koel/tests/examples.rs
-expression: c.to_verilog()
+expression: koel::hdl::verilog::emit(&c)
 ---
 module adder (
   input wire [3:0] a,

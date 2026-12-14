@@ -10,7 +10,7 @@ pub fn adder(a: Signal<4>, b: Signal<4>) -> (Signal<4>, Signal<1>) {
 
 /// Exhaustive simulation against Rust arithmetic.
 pub fn check() {
-    dut!(dut = adder);
+    let mut dut = Dut::<Icarus>::open(&adder::circuit()).unwrap();
     for a in 0..16 {
         for b in 0..16 {
             dut.set("a", a);
@@ -24,7 +24,7 @@ pub fn check() {
 
 #[allow(dead_code)]
 fn main() {
-    print!("{}", adder::circuit().to_verilog());
+    print!("{}", koel::hdl::verilog::emit(&adder::circuit()));
     check();
     println!("// simulation passed");
 }

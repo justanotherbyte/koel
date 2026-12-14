@@ -4,13 +4,13 @@ use koel::prelude::*;
 #[koel::module]
 pub fn counter(clk: Clock, rst: Reset, en: Signal<1>) -> Signal<8> {
     let spec = RegSpec::new(clk).reset(rst);
-    let count = reg_fb(&spec, |q: Signal<8>| q + constant(1)).enable(en);
+    let count = reg_fb(&spec, |q: Signal<8>| q + 1).enable(en);
     count
 }
 
 /// Reset, count with enable, hold, wrap at 256.
 pub fn check() {
-    dut!(dut = counter);
+    let mut dut = Dut::<Icarus>::open(&counter::circuit()).unwrap();
     dut.set("rst", 1);
     dut.step();
     assert_eq!(dut.get("out"), 0);
@@ -27,7 +27,7 @@ pub fn check() {
 
 #[allow(dead_code)]
 fn main() {
-    print!("{}", counter::circuit().to_verilog());
+    print!("{}", koel::hdl::verilog::emit(&counter::circuit()));
     check();
     println!("// simulation passed");
 }

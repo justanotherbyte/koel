@@ -19,7 +19,7 @@ fn independent_reads_survive_write_and_sample_old_data() {
         output("now_b", reader.read(b));
         output("prev_b", copy.read_sync(&spec, b));
     });
-    let mut dut = Dut::new(&c);
+    let mut dut = Dut::<Icarus>::open(&c).unwrap();
     dut.set("we", 1);
     dut.set("a", 3);
     dut.set("data", 42);
@@ -51,10 +51,12 @@ fn read_modify_write_keeps_distinct_memories() {
             output(name, old);
         }
     });
-    let mut dut = Dut::new(&c);
+    // Unwritten words read 0 on Verilator (X on Icarus), so each memory counts from 0.
+    let mut dut = Dut::<Verilator>::open(&c).unwrap();
     dut.step();
     dut.step();
-    assert_eq!((dut.get("a"), dut.get("b")), (2, 4));
+    assert_eq!(dut.get("a"), 2);
+    assert_eq!(dut.get("b"), 4);
 }
 
 #[test]

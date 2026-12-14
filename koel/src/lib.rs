@@ -1,7 +1,7 @@
 //! koel: a Rust eDSL for hardware design.
 //!
 //! Rust functions on [`Signal`]s build a circuit graph when they run. The
-//! graph is checked, then printed as Verilog or simulated.
+//! graph is checked, then printed as Verilog and simulated with Icarus or Verilator.
 //!
 //! `#[koel::module]` on `fn adder` adds an empty `struct adder {}` whose
 //! `adder::circuit()` which elaborates the function into a [`Circuit`]. Calling
@@ -19,14 +19,17 @@
 //! }
 //!
 //! let c = adder::circuit();
-//! assert!(c.to_verilog().starts_with("module adder ("));
+//! assert!(koel::hdl::verilog::emit(&c).starts_with("module adder ("));
 //!
-//! let mut dut = Dut::new(&c);
+//! let mut dut = Dut::<Icarus>::open(&c).unwrap();
 //! dut.set("a", 9);
 //! dut.set("b", 8);
 //! dut.eval();
-//! assert_eq!((dut.get("sum"), dut.get("carry")), (1, 1));
+//! assert_eq!(dut.get("sum"), 1);
+//! assert_eq!(dut.get("carry"), 1);
 //! ```
+//!
+//! [`Dut`] runs the circuit on Icarus Verilog or Verilator; see [`sim`].
 //!
 //! Without the macro, use [`Circuit::build`] with [`input`] and [`output`].
 //! Elaboration errors (width mismatch, unassigned register, combinational
@@ -43,29 +46,17 @@ pub mod ir;
 mod mem;
 mod reg;
 mod signal;
-mod sim;
-mod verilog;
+pub mod sim;
 
 pub use bits::{Bits, IntoBits};
-pub use circuit::Circuit;
 pub use bundle::{Bundle, Operand, Stream, mux};
+pub use circuit::Circuit;
 pub use domain::{Async, Domain, Sys, assume_domain, sync2};
 pub use koel_macros::{Bundle, Domain, module};
 pub use mem::{Mem, MemReader};
 pub use reg::{Clock, Reg, RegSpec, Reset, Wire, reg, reg_fb};
-pub use sim::Dut;
 pub use signal::{ConstantError, Port, Signal, constant, input, output};
-
-/// `dut!(name = path::to::module);` elaborates the module and binds `let mut name = Dut::new(&circuit)`.
-/// Generic modules take their arguments after the path: `dut!(name = adder::<4>);`.
-/// The binding name is an argument because `macro_rules!` hygiene hides names it invents.
-#[macro_export]
-macro_rules! dut {
-    ($name:ident = $($m:ident)::+ $(::<$($g:tt),+>)?) => {
-        let __koel_circuit = $($m)::+::circuit$(::<$($g),+>)?();
-        let mut $name = $crate::Dut::new(&__koel_circuit);
-    };
-}
+pub use sim::{Dut, Icarus, Logic, Verilator};
 
 #[doc(hidden)]
 pub mod __private {
@@ -96,8 +87,9 @@ pub mod __private {
 
 pub mod prelude {
     pub use crate::{
-        Async, Bundle, Circuit, Clock, Domain, Dut, Mem, MemReader, Reg, RegSpec, Reset, Signal, Stream, Sys, Wire, constant, dut,
-        input, mux, output, reg, reg_fb, sync2,
+        Async, Bits, Bundle, Circuit, Clock, Domain, Dut, Icarus, Logic, Mem, MemReader, Port, Reg,
+        RegSpec, Reset, Signal, Stream, Sys, Verilator, Wire, constant, input, mux, output, reg,
+        reg_fb, sync2,
     };
 }
 
@@ -105,7 +97,6 @@ pub mod prelude {
 mod tests {
     use crate::ir::{self, Op, with_builder};
     use crate::prelude::*;
-    use crate::{Bits, Port};
 
     #[test]
     fn hash_consing_dedups_identical_nodes() {

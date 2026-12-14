@@ -1,0 +1,20 @@
+---
+source: koel/tests/examples.rs
+expression: sv
+---
+module counter (
+  input logic [0:0] clk,
+  input logic [0:0] rst,
+  input logic [0:0] en,
+  output logic [7:0] out
+);
+  logic [7:0] count;
+  logic [7:0] _t0;
+  logic [7:0] _t1;
+  assign _t0 = 8'd1;
+  assign _t1 = count + _t0;
+  assign out = count;
+  always_ff @(posedge clk) begin
+    if (rst) count <= 8'd0; else if (en) count <= _t1;
+  end
+endmodule
