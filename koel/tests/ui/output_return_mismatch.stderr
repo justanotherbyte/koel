@@ -1,5 +1,0 @@
-error: koel: this `return` names outputs (y, x) but the module's tail names (x, y)
- --> tests/ui/output_return_mismatch.rs:8:9
-  |
-8 |         return (y, x);
-  |         ^^^^^^^^^^^^^

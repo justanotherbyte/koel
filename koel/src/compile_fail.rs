@@ -1,0 +1,179 @@
+//! Code that must not compile. Each doctest checks only that compilation fails,
+//! with the error code where rustc gives one. Message text is not checked.
+
+/// ```compile_fail,E0600
+/// use koel::prelude::*;
+///
+/// fn main() {
+///     Circuit::build("t", || {
+///         let pin: Signal<1, Async> = input("pin");
+///         let _bad = !pin;
+///     });
+/// }
+/// ```
+pub struct AsyncWithoutSync;
+
+/// ```compile_fail,E0277
+/// use koel::prelude::*;
+///
+/// #[derive(Domain)]
+/// struct Slow;
+///
+/// #[koel::module]
+/// fn compare(a: Signal<8>, b: Signal<8, Slow>) -> Signal<1> {
+///     a < b
+/// }
+///
+/// fn main() {}
+/// ```
+pub struct ComparisonDomain;
+
+/// ```compile_fail,E0308
+/// use koel::prelude::*;
+///
+/// #[koel::module]
+/// fn select(a: Signal<8>) -> Signal<8> {
+///     if a == 0 { a + 1 } else { a }
+/// }
+///
+/// fn main() {}
+/// ```
+pub struct ComparisonIf;
+
+/// ```compile_fail,E0277
+/// use koel::prelude::*;
+///
+/// #[koel::module]
+/// fn compare(a: Signal<8>, b: Signal<4>) -> Signal<1> {
+///     a == b
+/// }
+///
+/// fn main() {}
+/// ```
+pub struct ComparisonWidth;
+
+/// ```compile_fail,E0277
+/// use koel::prelude::*;
+///
+/// #[derive(Domain)]
+/// struct Eth;
+///
+/// fn main() {
+///     Circuit::build("t", || {
+///         let rx_valid: Signal<1, Eth> = input("rx_valid");
+///         let en: Signal<1, Sys> = input("en");
+///         let _bad = rx_valid & en;
+///     });
+/// }
+/// ```
+pub struct CrossDomainOp;
+
+/// ```compile_fail,E0382
+/// use koel::prelude::*;
+///
+/// fn main() {
+///     let mem = Mem::<8, 4>::new(input("clk"));
+///     mem.write(input("we"), input("addr"), input("data"));
+///     mem.write(input("we2"), input("addr2"), input("data2"));
+/// }
+/// ```
+pub struct MemWriteTwice;
+
+/// ```compile_fail
+/// use koel::prelude::*;
+///
+/// #[koel::module]
+/// fn half_adder(a: Signal<1>, b: Signal<1>) -> (Signal<1>, Signal<1>) {
+///     let carry = a & b;
+///     (a ^ b, carry)
+/// }
+///
+/// fn main() {}
+/// ```
+pub struct OutputExpression;
+
+/// ```compile_fail
+/// use koel::prelude::*;
+///
+/// fn both(a: Signal<1>) -> (Signal<1>, Signal<1>) {
+///     (a, !a)
+/// }
+///
+/// #[koel::module]
+/// fn wrapper(a: Signal<1>) -> (Signal<1>, Signal<1>) {
+///     both(a)
+/// }
+///
+/// fn main() {}
+/// ```
+pub struct OutputNotTuple;
+
+/// ```compile_fail
+/// use koel::prelude::*;
+///
+/// #[koel::module]
+/// fn pick<const SWAP: bool>(a: Signal<1>, b: Signal<1>) -> (Signal<1>, Signal<1>) {
+///     let x = a;
+///     let y = b;
+///     if SWAP {
+///         return (y, x);
+///     }
+///     (x, y)
+/// }
+///
+/// fn main() {}
+/// ```
+pub struct OutputReturnMismatch;
+
+/// ```compile_fail,E0277
+/// use koel::prelude::*;
+///
+/// #[derive(Domain)]
+/// struct Eth;
+///
+/// #[derive(Bundle)]
+/// struct State<D> {
+///     count: Signal<8, D>,
+/// }
+///
+/// fn main() {
+///     Circuit::build("t", || {
+///         let sys: RegSpec<Sys> = RegSpec::new(input("clk"));
+///         let _s = reg_fb(&sys, |s: State<Eth>| s);
+///     });
+/// }
+/// ```
+pub struct RegFbWrongDomain;
+
+/// ```compile_fail,E0382
+/// use koel::prelude::*;
+///
+/// fn consume<D: Domain>(_s: Stream<8, D>) {}
+///
+/// fn main() {
+///     Circuit::build("t", || {
+///         let bytes = Stream::<8, Sys> { valid: input("v"), data: input("d") };
+///         consume(bytes);
+///         consume(bytes);
+///     });
+/// }
+/// ```
+pub struct StreamUsedTwice;
+
+/// ```compile_fail,E0308
+/// use koel::prelude::*;
+///
+/// #[derive(Domain)]
+/// struct Slow;
+///
+/// fn consume<D: Domain>(_spec: &RegSpec<D>, _s: Stream<8, D>) {}
+///
+/// fn main() {
+///     Circuit::build("t", || {
+///         let slow: RegSpec<Slow> = RegSpec::new(input("slow_clk"));
+///         let bytes = Stream::<8, Sys> { valid: input("v"), data: input("d") };
+///         consume(&slow, bytes);
+///     });
+/// }
+/// ```
+pub struct StreamWrongDomain;

@@ -63,10 +63,17 @@ impl Simulator for Icarus {
         self.send("get", id, 0);
         let tx = self.tx.as_mut().expect("open until drop");
         tx.flush().expect("koel: vvp exited");
+        // vvp also prints its own warnings (e.g. a short $readmemh file) to stdout.
         let mut line = String::new();
-        let n = self.rx.read_line(&mut line).expect("koel: vvp exited");
-        assert!(n > 0, "koel: vvp exited");
-        parse_hex(line.trim())
+        loop {
+            line.clear();
+            let n = self.rx.read_line(&mut line).expect("koel: vvp exited");
+            assert!(n > 0, "koel: vvp exited");
+            match line.trim().strip_prefix("koel ") {
+                Some(value) => return parse_hex(value),
+                None => eprint!("{line}"),
+            }
+        }
     }
 
     fn eval(&mut self) {
@@ -123,7 +130,7 @@ fn testbench(index: &Index) -> String {
             ports.push(format!(".{}({reg})", s.hdl));
             let _ = writeln!(sets, "          {id}: {reg} = val;");
         }
-        let _ = writeln!(gets, "          {id}: $display(\"%h\", dut.{});", s.hdl);
+        let _ = writeln!(gets, "          {id}: $display(\"koel %h\", dut.{});", s.hdl);
     }
     let module = &index.module;
     let ports = ports.join(", ");

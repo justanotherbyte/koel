@@ -1,5 +1,0 @@
-error: koel: can't read output names from this expression; return a tuple of names like `(sum, cout)`, or name the outputs with `#[koel::module(outputs(..))]`
- --> tests/ui/output_not_tuple.rs:9:5
-  |
-9 |     both(a)
-  |     ^^^^^^^

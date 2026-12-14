@@ -67,3 +67,51 @@ fn unconnected_write_port_is_rejected() {
         output("data", mem.read(input("addr")));
     });
 }
+
+#[test]
+fn rom_loads_hex_file() {
+    fn check<S: koel::sim::Simulator>(c: &Circuit) {
+        let mut dut = Dut::<S>::open(c).unwrap();
+        for (pc, want) in [(0, 0x0050_0093), (1, 0x00a0_0113), (3, 0x0020_81b3)] {
+            dut.set("pc", pc);
+            dut.eval();
+            assert_eq!(dut.get("instr"), want, "pc {pc}");
+        }
+    }
+    let hex = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("rom_loads_hex_file.hex");
+    std::fs::write(&hex, "// program\n00500093\n00a00113\n@3 002081b3\n").unwrap();
+    let c = Circuit::build("imem", || {
+        let rom = Mem::<32, 2>::rom(&hex);
+        output("instr", rom.read(input("pc")));
+    });
+    let v = koel::hdl::verilog::emit(&c);
+    assert!(
+        v.contains("$readmemh") && !v.contains("clk") && !v.contains("always"),
+        "{v}"
+    );
+    check::<Icarus>(&c);
+    check::<Verilator>(&c);
+}
+
+#[test]
+#[should_panic(expected = "ROM file")]
+fn rom_rejects_missing_file() {
+    Circuit::build("missing", || {
+        let rom = Mem::<8, 2>::rom("does/not/exist.hex");
+        output("data", rom.read(input("addr")));
+    });
+}
+
+#[test]
+fn icarus_warning_does_not_corrupt_reads() {
+    let hex = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("short.hex");
+    std::fs::write(&hex, "11\n").unwrap(); // 1 word for 2 addresses: vvp warns on stdout
+    let c = Circuit::build("short", || {
+        let rom = Mem::<8, 1>::rom(&hex);
+        output("q", rom.read(input("a")));
+    });
+    let mut dut = Dut::<Icarus>::open(&c).unwrap();
+    dut.set("a", 0);
+    dut.eval();
+    assert_eq!(dut.get("q"), 0x11);
+}

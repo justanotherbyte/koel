@@ -44,6 +44,8 @@ mod comparison;
 mod domain;
 pub mod hdl;
 pub mod ir;
+#[cfg(doctest)]
+mod compile_fail;
 mod mem;
 mod reg;
 mod signal;

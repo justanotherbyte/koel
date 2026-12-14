@@ -3,6 +3,7 @@ use crate::ir::{Op, Raw, with_builder};
 use crate::reg::{Clock, RegSpec, reg};
 use crate::signal::{Signal, node};
 use std::marker::PhantomData;
+use std::path::Path;
 
 /// Memory with 2^A words of W bits, unlimited reads and one synchronous write.
 ///
@@ -43,14 +44,53 @@ impl<const W: usize, const A: usize, D: Domain> Mem<W, A, D> {
             let clock = b.own(clk.0);
             b.push(
                 Op::Mem {
-                    clock,
+                    clock: Some(clock),
                     addr_bits: A,
+                    init: None,
                 },
                 &[],
                 W,
             )
         });
         Self(MemReader(raw, PhantomData))
+    }
+
+    /// Create a read-only memory with no clock and no write port, loaded from
+    /// a `$readmemh` hex file.
+    ///
+    /// koel never reads the file. The generated Verilog loads it with
+    /// `initial $readmemh(...)`, using the absolute path, so simulators and
+    /// synthesis read it at their own start. Edit the file to change contents
+    /// without re-elaborating. Words the file leaves out are unspecified.
+    ///
+    /// # Panics
+    /// Panics if `path` does not exist.
+    ///
+    /// ```no_run
+    /// use koel::prelude::*;
+    /// Circuit::build("imem", || {
+    ///     let rom = Mem::<32, 6>::rom("firmware.hex");
+    ///     output("instr", rom.read(input("pc")));
+    /// });
+    /// ```
+    #[must_use = "read the ROM through the returned MemReader"]
+    pub fn rom(path: impl AsRef<Path>) -> MemReader<W, A, D> {
+        let path = path.as_ref();
+        let init = path
+            .canonicalize()
+            .unwrap_or_else(|e| panic!("koel: ROM file {}: {e}", path.display()));
+        let raw = with_builder(|b| {
+            b.push(
+                Op::Mem {
+                    clock: None,
+                    addr_bits: A,
+                    init: Some(init),
+                },
+                &[],
+                W,
+            )
+        });
+        MemReader(raw, PhantomData)
     }
 
     /// Obtain independent read access without allocating a port.

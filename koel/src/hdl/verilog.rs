@@ -147,9 +147,18 @@ impl Dialect {
         for id in &circuit.order {
             match circuit.node(*id).op {
                 Op::Input(_) | Op::Output(_) => {}
-                Op::Mem { addr_bits, .. } => {
+                Op::Mem {
+                    addr_bits,
+                    ref init,
+                    ..
+                } => {
                     let last = crate::ir::mask(addr_bits);
-                    _ = writeln!(v, "  {storage} {} {} [0:{last}];", range(id), name(id))
+                    _ = writeln!(v, "  {storage} {} {} [0:{last}];", range(id), name(id));
+                    if let Some(path) = init {
+                        let path = path.display().to_string();
+                        let path = path.replace('\\', "\\\\").replace('"', "\\\"");
+                        _ = writeln!(v, "  initial $readmemh(\"{path}\", {});", name(id));
+                    }
                 }
                 Op::Reg { async_reg, .. } => {
                     let attr = if async_reg {
@@ -203,7 +212,9 @@ impl Dialect {
         for id in &circuit.order {
             let key = match circuit.node(*id).op {
                 Op::Reg { clock, reset, .. } => (clock, reset),
-                Op::Mem { clock, .. } => (clock, None),
+                Op::Mem {
+                    clock: Some(clock), ..
+                } => (clock, None),
                 _ => continue,
             };
             groups.entry(key).or_default().push(*id);

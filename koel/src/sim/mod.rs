@@ -105,7 +105,10 @@ impl Index {
             .order
             .iter()
             .filter_map(|&id| match circuit.node(id).op {
-                Op::Reg { clock, .. } | Op::Mem { clock, .. } => ids.get(&clock).copied(),
+                Op::Reg { clock, .. }
+                | Op::Mem {
+                    clock: Some(clock), ..
+                } => ids.get(&clock).copied(),
                 _ => None,
             })
             .filter(|&id| signals[id as usize].input)

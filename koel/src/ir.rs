@@ -4,6 +4,7 @@ use crate::Bits;
 use smallvec::SmallVec;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Memories are indexed by a `u64` address.
@@ -48,9 +49,12 @@ pub enum Op {
     /// inputs: `[d]` once assigned.
     Wire,
     /// inputs: [write enable, address, data] once connected.
+    /// A ROM has no clock, no inputs, and an `init` file.
     Mem {
-        clock: NodeId,
+        clock: Option<NodeId>,
         addr_bits: usize,
+        /// Absolute path of a `$readmemh` file. koel never reads it.
+        init: Option<PathBuf>,
     },
     /// inputs: [memory, address]. Combinational read.
     MemRead,
@@ -77,7 +81,7 @@ impl Node {
                 enable,
                 ..
             } => [Some(*clock), *reset, *enable],
-            Op::Mem { clock, .. } => [Some(*clock), None, None],
+            Op::Mem { clock, .. } => [*clock, None, None],
             _ => [None; 3],
         };
         self.inputs
@@ -86,9 +90,12 @@ impl Node {
             .chain(extra.into_iter().flatten())
     }
 
-    /// Storage and wires start with no inputs until connected.
+    /// Storage and wires start with no inputs until connected. ROMs never get any.
     pub fn is_pending(&self) -> bool {
-        matches!(self.op, Op::Reg { .. } | Op::Mem { .. } | Op::Wire) && self.inputs.is_empty()
+        matches!(
+            self.op,
+            Op::Reg { .. } | Op::Mem { clock: Some(_), .. } | Op::Wire
+        ) && self.inputs.is_empty()
     }
 
     pub(crate) fn describe(&self, id: NodeId) -> String {
@@ -138,10 +145,17 @@ pub(crate) fn check_node(id: NodeId, node: &Node, nodes: &[Node]) -> Result<(), 
                 && width1(enable)
                 && reset_value.min_width() <= w
         }
-        Op::Mem { clock, addr_bits } => {
+        Op::Mem {
+            clock,
+            addr_bits,
+            init,
+        } => {
             (1..=MAX_ADDR_BITS).contains(addr_bits)
-                && width1(&Some(*clock))
-                && (iw.is_empty() || iw[..] == [1, *addr_bits, w])
+                && width1(clock)
+                && match clock {
+                    Some(_) => init.is_none() && (iw.is_empty() || iw[..] == [1, *addr_bits, w]),
+                    None => init.is_some() && iw.is_empty(),
+                }
         }
         Op::MemRead => {
             iw.len() == 2
