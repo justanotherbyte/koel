@@ -52,7 +52,7 @@ pub use bits::{Bits, IntoBits};
 pub use bundle::{Bundle, Operand, Stream, mux};
 pub use circuit::Circuit;
 pub use domain::{Async, Domain, Sys, assume_domain, sync2};
-pub use koel_macros::{Bundle, Domain, module};
+pub use koel_macros::{Bundle, Domain, module, test};
 pub use mem::{Mem, MemReader};
 pub use reg::{Clock, Reg, RegSpec, Reset, Wire, reg, reg_fb};
 pub use signal::{ConstantError, Port, Signal, constant, input, output};
@@ -95,6 +95,7 @@ pub mod prelude {
 
 #[cfg(test)]
 mod tests {
+    // Not `super::*`: that would import `koel::test` over the built-in `#[test]`.
     use crate::ir::{self, Op, with_builder};
     use crate::prelude::*;
 

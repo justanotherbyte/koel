@@ -1,12 +1,15 @@
 //! Proc macros for koel. Use them through the `koel` crate.
 
+
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use syn::ext::IdentExt;
 use syn::punctuated::Punctuated;
 use syn::visit_mut::{self, VisitMut};
-use syn::{Error, Expr, FnArg, Ident, ItemFn, Local, Pat, ReturnType, Stmt, Token, Type, parse_quote};
+use syn::{
+    Error, Expr, FnArg, Ident, ItemFn, Local, Pat, ReturnType, Stmt, Token, Type, parse_quote,
+};
 
 /// Turn a function on `Signal`s into a hardware module.
 ///
@@ -22,10 +25,12 @@ use syn::{Error, Expr, FnArg, Ident, ItemFn, Local, Pat, ReturnType, Stmt, Token
 pub fn module(attr: TokenStream, item: TokenStream) -> TokenStream {
     let mut f = syn::parse_macro_input!(item as ItemFn);
     // On error, keep the fn so its body still type-checks and the only error is ours.
-    expand(attr.into(), &mut f).unwrap_or_else(|e| {
-        let err = e.into_compile_error();
-        quote!(#f #err)
-    }).into()
+    expand(attr.into(), &mut f)
+        .unwrap_or_else(|e| {
+            let err = e.into_compile_error();
+            quote!(#f #err)
+        })
+        .into()
 }
 
 fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
@@ -44,7 +49,10 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
     syn::parse::Parser::parse2(parser, attr)?;
 
     if let Some(l) = f.sig.generics.lifetimes().next() {
-        return Err(Error::new_spanned(l, "koel: modules cannot have lifetime parameters"));
+        return Err(Error::new_spanned(
+            l,
+            "koel: modules cannot have lifetime parameters",
+        ));
     }
 
     let params = f
@@ -54,7 +62,10 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
         .map(|arg| match arg {
             FnArg::Typed(pt) => match &*pt.pat {
                 Pat::Ident(pi) => Ok(pi.ident.clone()),
-                p => Err(Error::new_spanned(p, "koel: module parameters must be plain identifiers")),
+                p => Err(Error::new_spanned(
+                    p,
+                    "koel: module parameters must be plain identifiers",
+                )),
             },
             FnArg::Receiver(r) => Err(Error::new_spanned(r, "koel: modules cannot take `self`")),
         })
@@ -63,7 +74,10 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
     // None = single return value, Some(n) = n-tuple.
     let tuple_len = match &f.sig.output {
         ReturnType::Default => {
-            return Err(Error::new_spanned(&f.sig, "koel: a module must return at least one signal"));
+            return Err(Error::new_spanned(
+                &f.sig,
+                "koel: a module must return at least one signal",
+            ));
         }
         ReturnType::Type(_, ty) => match &**ty {
             Type::Tuple(t) => Some(t.elems.len()),
@@ -76,7 +90,10 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
         Some(names) if names.len() != n_out => {
             return Err(Error::new_spanned(
                 &f.sig.output,
-                format!("koel: `outputs(...)` lists {} names but the module returns {n_out} values", names.len()),
+                format!(
+                    "koel: `outputs(...)` lists {} names but the module returns {n_out} values",
+                    names.len()
+                ),
             ));
         }
         Some(names) => names,
@@ -91,9 +108,11 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
     let fname_str = fname.unraw().to_string();
     let inputs = params.iter().map(|p| {
         let s = p.unraw().to_string();
-        quote!(let #p = ::koel::input(#s);)
+        quote!(let #p = ::koel::Port::input(#s);)
     });
-    let outs: Vec<Ident> = (0..n_out).map(|i| format_ident!("__koel_out_{i}")).collect();
+    let outs: Vec<Ident> = (0..n_out)
+        .map(|i| format_ident!("__koel_out_{i}"))
+        .collect();
     let (impl_g, ty_g, where_g) = f.sig.generics.split_for_impl();
     let turbofish = ty_g.as_turbofish();
     let bind = match tuple_len {
@@ -123,7 +142,65 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
     })
 }
 
-const NAME_HINT: &str = "bind it with `let` first, or name the outputs with `#[koel::module(outputs(..))]`";
+/// A `#[test]` that runs on a fresh simulation of a `#[koel::module]`.
+///
+/// `#[koel::test(counter)] fn counts(dut: &mut Dut<Icarus>) { .. }` elaborates
+/// `counter::circuit()`, opens it with the backend named by the parameter type,
+/// and calls the body. Generic modules take their arguments as in a path:
+/// `#[koel::test(adder::<4>)]`. Other attributes, such as `#[should_panic]`, stay
+/// on the generated test.
+#[proc_macro_attribute]
+pub fn test(attr: TokenStream, item: TokenStream) -> TokenStream {
+    let module = syn::parse_macro_input!(attr as syn::Path);
+    let f = syn::parse_macro_input!(item as ItemFn);
+    expand_test(module, f)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+fn expand_test(mut module: syn::Path, f: ItemFn) -> syn::Result<TokenStream2> {
+    let Some(last) = module.segments.last_mut() else {
+        return Err(Error::new_spanned(&module, "expected a module path"));
+    };
+    let generics = match std::mem::replace(&mut last.arguments, syn::PathArguments::None) {
+        syn::PathArguments::None => quote!(),
+        syn::PathArguments::AngleBracketed(a) => {
+            let args = a.args;
+            quote!(::<#args>)
+        }
+        syn::PathArguments::Parenthesized(p) => {
+            return Err(Error::new_spanned(p, "expected a module path"));
+        }
+    };
+    if f.sig.inputs.len() != 1 {
+        return Err(Error::new_spanned(
+            &f.sig,
+            "a koel test takes one parameter, such as `dut: &mut Dut<Icarus>`",
+        ));
+    }
+    let ItemFn {
+        attrs, vis, sig, ..
+    } = &f;
+    let name = &sig.ident;
+    let mut body = f.clone();
+    body.attrs.clear();
+    body.vis = syn::Visibility::Inherited;
+    body.sig.ident = format_ident!("__koel_body");
+    Ok(quote! {
+        #[::core::prelude::v1::test]
+        #(#attrs)*
+        #vis fn #name() {
+            #body
+            let __koel_circuit = #module::circuit #generics ();
+            let mut __koel_dut = ::koel::sim::Dut::open(&__koel_circuit)
+                .unwrap_or_else(|e| panic!("{e}"));
+            __koel_body(&mut __koel_dut)
+        }
+    })
+}
+
+const NAME_HINT: &str =
+    "bind it with `let` first, or name the outputs with `#[koel::module(outputs(..))]`";
 
 /// Port names from the tail `(a, b, ...)`. Every `return (..)` must use the same names.
 fn tail_names(f: &ItemFn, n: usize) -> syn::Result<Vec<String>> {
@@ -145,7 +222,11 @@ fn tail_names(f: &ItemFn, n: usize) -> syn::Result<Vec<String>> {
             None => Vec::new(),
         };
         if got != names {
-            let msg = format!("koel: this `return` names outputs ({}) but the module's tail names ({})", got.join(", "), names.join(", "));
+            let msg = format!(
+                "koel: this `return` names outputs ({}) but the module's tail names ({})",
+                got.join(", "),
+                names.join(", ")
+            );
             return Err(Error::new_spanned(r, msg));
         }
     }
@@ -155,19 +236,34 @@ fn tail_names(f: &ItemFn, n: usize) -> syn::Result<Vec<String>> {
 /// Names from `(a, b, ...)` of plain identifiers.
 fn tuple_names(e: &Expr, n: usize) -> syn::Result<Vec<String>> {
     let Expr::Tuple(t) = e else {
-        return Err(Error::new_spanned(e, "koel: can't read output names from this expression; return a tuple of names like `(sum, cout)`, or name the outputs with `#[koel::module(outputs(..))]`"));
+        return Err(Error::new_spanned(
+            e,
+            "koel: can't read output names from this expression; return a tuple of names like `(sum, cout)`, or name the outputs with `#[koel::module(outputs(..))]`",
+        ));
     };
     if t.elems.len() != n {
-        return Err(Error::new_spanned(t, format!("koel: expected {n} outputs, found {}", t.elems.len())));
+        return Err(Error::new_spanned(
+            t,
+            format!("koel: expected {n} outputs, found {}", t.elems.len()),
+        ));
     }
     t.elems
         .iter()
         .enumerate()
-        .map(|(i, e)| match e {
-            Expr::Path(p) if p.qself.is_none() => p.path.get_ident().map(|i| i.unraw().to_string()),
-            _ => None,
-        }
-        .ok_or_else(|| Error::new_spanned(e, format!("koel: output {i} is an expression, not a name; {NAME_HINT}"))))
+        .map(|(i, e)| {
+            match e {
+                Expr::Path(p) if p.qself.is_none() => {
+                    p.path.get_ident().map(|i| i.unraw().to_string())
+                }
+                _ => None,
+            }
+            .ok_or_else(|| {
+                Error::new_spanned(
+                    e,
+                    format!("koel: output {i} is an expression, not a name; {NAME_HINT}"),
+                )
+            })
+        })
         .collect()
 }
 
@@ -226,22 +322,33 @@ impl VisitMut for NameLets {
 #[proc_macro_derive(Bundle)]
 pub fn derive_bundle(item: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(item as syn::DeriveInput);
-    derive_bundle_impl(&input).unwrap_or_else(Error::into_compile_error).into()
+    derive_bundle_impl(&input)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
 }
 
 fn derive_bundle_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> {
     let syn::Data::Struct(data) = &input.data else {
-        return Err(Error::new_spanned(input, "koel: `Bundle` can only be derived for structs"));
+        return Err(Error::new_spanned(
+            input,
+            "koel: `Bundle` can only be derived for structs",
+        ));
     };
     let name = &input.ident;
     let mut generics = input.generics.clone();
     generics.params.push(parse_quote!(__KoelD));
     let (impl_g, _, _) = generics.split_for_impl();
     let (_, ty_g, _) = input.generics.split_for_impl();
-    let mut where_clause = input.generics.where_clause.clone().unwrap_or_else(|| parse_quote!(where));
+    let mut where_clause = input
+        .generics
+        .where_clause
+        .clone()
+        .unwrap_or_else(|| parse_quote!(where));
     for f in &data.fields {
         let ty = &f.ty;
-        where_clause.predicates.push(parse_quote!(#ty: ::koel::Bundle<__KoelD>));
+        where_clause
+            .predicates
+            .push(parse_quote!(#ty: ::koel::Bundle<__KoelD>));
     }
     let members: Vec<syn::Member> = data.fields.members().collect();
     let tys = data.fields.iter().map(|f| &f.ty);
