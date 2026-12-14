@@ -1,0 +1,7 @@
+{
+  "name": "koel-book",
+  "compatibility_date": "2026-09-01",
+  "assets": { "directory": "./build" },
+  // Cloudflare already manages the custom domain koel.viswa.space.
+  "workers_dev": false
+}
