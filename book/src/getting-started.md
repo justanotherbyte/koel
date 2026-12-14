@@ -25,7 +25,7 @@ fn adder(a: Signal<4>, b: Signal<4>) -> (Signal<4>, Signal<1>) {
 
 fn main() {
     let c = adder::circuit();
-    print!("{}", c.to_verilog());
+    print!("{}", koel::hdl::verilog::emit(&c));
 }
 ```
 
@@ -45,12 +45,11 @@ It prints a Verilog module with inputs `a` and `b` and outputs `sum` and `carry`
 
 ## Test it in Rust
 
-`Dut` runs the circuit without a Verilog toolchain. Add a test:
+`Dut` runs the circuit on a Verilog simulator. Install Icarus Verilog (`apt install iverilog`, `brew install icarus-verilog`), then add a test:
 
 ```rust
-#[test]
-fn adds() {
-    dut!(dut = adder);
+#[koel::test(adder)]
+fn adds(dut: &mut Dut<Icarus>) {
     dut.set("a", 9);
     dut.set("b", 8);
     dut.eval();

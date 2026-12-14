@@ -8,11 +8,11 @@ use koel::prelude::*;
 #[koel::module]
 pub fn counter(clk: Clock, rst: Reset, en: Signal<1>) -> Signal<8> {
     let spec = RegSpec::new(clk).reset(rst);
-    reg_fb(&spec, |q: Signal<8>| q + constant(1)).enable(en)
+    reg_fb(&spec, |q: Signal<8>| q + 1).enable(en)
 }
 
 fn main() {
-    print!("{}", counter::circuit().to_verilog());
+    print!("{}", koel::hdl::verilog::emit(&counter::circuit()));
 }
 ```
 
@@ -24,12 +24,10 @@ fn main() {
 - **Widths in the type.** `Signal<8>` is an 8-bit value. Adding a `Signal<8>` to a `Signal<4>` does not compile.
 - **Rust as the generator.** Loops, functions, closures and constants are plain Rust. They run once, at elaboration, and leave hardware behind.
 - **Checks before output.** Width mismatches, combinational loops, unassigned registers and duplicate ports panic with a `koel:` message that names the signal.
-- **Two back ends.** `Circuit::to_verilog()` prints one Verilog-2001 module. `Dut` runs the same circuit cycle by cycle, so tests are ordinary `#[test]` functions.
+- **Two back ends.** `koel::hdl::verilog::emit(&circuit)` prints one Verilog-2001 module. `Dut` runs the same Verilog on Icarus Verilog or Verilator, so tests are ordinary `#[test]` functions.
 
 ## Current limits
 
-- Widths are 1 to 64 bits.
-- `Dut` models one clock: `step()` is one rising edge for every register.
 - One circuit prints as one flat Verilog module. Calling a module inside another inlines it.
 - Arithmetic is unsigned, except `sext`.
 

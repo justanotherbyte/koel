@@ -56,7 +56,7 @@ fn full_adder<D: Domain>(a: Signal<1, D>, b: Signal<1, D>, cin: Signal<1, D>) ->
 }
 
 let c = full_adder::circuit::<Sys>();
-dut!(dut = full_adder::<Sys>);
+let mut dut = Dut::<Icarus>::open(&c)?;
 ```
 
 Every instance gets the module name `full_adder`. The domain doesn't appear in the Verilog, so `circuit::<Sys>()` and `circuit::<Eth>()` print the same module.

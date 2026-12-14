@@ -2,17 +2,54 @@
 
 `Signal<W>` is a handle to a `W`-bit value in the circuit being built. It is `Copy`, so pass it around freely. Creating a signal adds a node to the graph; it computes nothing.
 
-`W` is a const generic between 1 and 64.
+`W` is a const generic of at least 1, with no upper limit.
+
+## Inputs
+
+Inside `Circuit::build`, one typed signal can determine the width and clock domain of another input.
+
+```rust
+let a: Signal<8> = input("a");
+let sum = a + input("b");
+let selected = mux(input("sel"), input("c"), a);
+```
+
+Here `b` and `c` are 8-bit signals and `sel` is a 1-bit signal. To specify the type directly, use `Signal::<8>::input("a")` with `koel::prelude::*` in scope.
 
 ## Constants
 
+Use literals directly in expressions. For a standalone constant, give the result a signal type.
+
 ```rust
 let one: Signal<8> = constant(1);
+let next = one + 1;
 ```
+
+Use `TryFrom` or `TryInto` when the value could be out of range. Both conversions return a `Result` and accept all primitive integer types.
+
+```rust
+Circuit::build("increment", || {
+    let a: Signal<8> = input("a");
+    let limit = Signal::<8>::try_from(200u16).unwrap();
+    let zero: Signal<8> = 0.try_into().unwrap();
+    output("y", mux(a.lt(limit), a + 1, zero));
+});
+```
+
+Constants wider than 128 bits come from `Bits`, an unsigned value of any width:
+
+```rust
+let key: Signal<512> = constant(Bits::from_hex("dead_beef_0123_4567_89ab_cdef_0000_0000_0000_0000_0001"));
+let q = reg(&spec, d).reset_to(Bits::ones(512));
+```
+
+`Bits::from_hex` takes the smallest width that holds the value. `_` separators are allowed. A value narrower than the signal is zero-extended. A wider one is an error.
+
+For an 8-bit signal, values from 0 through 255 succeed. Negative values and larger values return `ConstantError::OutOfRange`. Invalid widths and conversions outside elaboration also return errors. A failed conversion adds no node. Invalid literals used directly in operators, `mux`, or `constant` cause elaboration to panic.
 
 ## Operators
 
-These take two signals of the same width and return that width:
+Arithmetic and bitwise operators preserve the signal width. The right operand can be a matching signal or an integer, as in `count + 1` or `flags & 0xf`.
 
 | Rust | Verilog | Notes |
 |---|---|---|
@@ -23,14 +60,22 @@ These take two signals of the same width and return that width:
 | `a ^ b` | `a ^ b` | |
 | `!a` | `~a` | one operand |
 
-Comparisons return `Signal<1>`:
+## Comparisons
 
-| Rust | Verilog |
-|---|---|
-| `a.eq(b)` | `a == b` |
-| `a.lt(b)` | `a < b`, unsigned |
+Inside `#[koel::module]`, compare signals with `==`, `!=`, `<`, `<=`, `>` and `>=`. Either side can be an integer. Ordering is unsigned. The result is a one-bit signal in the same clock domain.
 
-Rust's `==` and `<` compare Rust values, so koel uses methods instead.
+```rust
+#[koel::module]
+fn window<const N: usize>(x: Signal<8>) -> Signal<8> {
+    let limit = if N < 8 { 100 } else { 200 };
+    let hit = (3 <= x) & (x < limit);
+    mux(hit, x, 0)
+}
+```
+
+Rust evaluates `N < 8` as a boolean during elaboration. The two comparisons involving `x` build hardware. Use `mux` to select a value with a signal. Parenthesize comparisons before combining them because `&` and `|` bind more tightly than comparisons in Rust.
+
+In ordinary functions, nested items and arguments to other macros, use the corresponding methods `.eq()`, `.ne()`, `.lt()`, `.le()`, `.gt()` and `.ge()`. If Rust cannot infer a closure parameter's signal type, annotate it, as in `|x: Signal<8>| x < 10`.
 
 ## Changing width
 
@@ -55,6 +100,14 @@ koel: width mismatch in #1 (Select { hi: 3, lo: 0 }): input widths [4], output w
 
 ```rust
 let max = mux(a.lt(b), b, a);
+```
+
+Either branch can be an integer. When both are integers, give the result a signal type so Rust knows the width.
+
+```rust
+let next = mux(clear, 0, count + 1);
+let capped = mux(count.lt(10), count, 10);
+let code: Signal<8> = mux(valid, 1, 0);
 ```
 
 Nest muxes for more than two choices. The [traffic light](examples/fsm.md) example does this for its next-state logic.

@@ -13,7 +13,7 @@ let x: Signal<3> = a.bits(3, 0); // 4 bits selected, 3 requested
 koel: width mismatch in #1 (Select { hi: 3, lo: 0 }): input widths [4], output width 3
 ```
 
-Shrinking with `zext` or `sext` fails the same way. Widths outside 1..=64 fail with `is outside 1..=64`.
+Shrinking with `zext` or `sext` fails the same way. A width of 0 fails with `has width 0`.
 
 ## Combinational loop
 

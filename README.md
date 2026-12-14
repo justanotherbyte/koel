@@ -10,11 +10,11 @@ use koel::prelude::*;
 #[koel::module]
 pub fn counter(clk: Clock, rst: Reset, en: Signal<1>) -> Signal<8> {
     let spec = RegSpec::new(clk).reset(rst);
-    reg_fb(&spec, |q: Signal<8>| q + constant(1)).enable(en)
+    reg_fb(&spec, |q: Signal<8>| q + 1).enable(en)
 }
 
 fn main() {
-    print!("{}", counter::circuit().to_verilog());
+    print!("{}", koel::hdl::verilog::emit(&counter::circuit()));
 }
 ```
 

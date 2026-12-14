@@ -24,8 +24,7 @@ fn top(sys_clk: Clock, eth_clk: Clock<Eth>, en: Signal<1>, rx_valid: Signal<1, E
 
 ```rust
 let bad = rx_valid & en;
-// error[E0308]: mismatched types
-//    expected `Signal<1, Eth>`, found `Signal<1>`
+// error[E0277]: expected `koel::Signal<1, Eth>` or a compatible integer, found `koel::Signal<1>`
 ```
 
 The same holds for `mux`, comparisons, `concat`, and bundles passed to `reg_fb`.
@@ -69,4 +68,3 @@ let s = reg_fb(&spec, |s: RxState<D>| RxState { busy: /* ... */, shift: /* ... *
 - `sync2` guarantees a synchroniser exists, not that two flops give enough MTBF at your clock rate.
 - Bits synchronised separately and then combined can glitch (reconvergence). The types allow it.
 - Multi-bit values need a Gray-coded counter or an async FIFO. koel does not have these yet.
-- The simulator steps every register on each `step()`, so it cannot model two clocks running at different rates.
