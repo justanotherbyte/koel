@@ -152,6 +152,63 @@ impl<const W: usize, D: Domain> Signal<W, D> {
     pub fn concat<const V: usize, const N: usize>(self, lo: Signal<V, D>) -> Signal<N, D> {
         node(Op::Concat, &[self.0, lo.0])
     }
+
+    /// `bits[0]` is the LSB. Same as Verilog `{bits[W-1], ..., bits[0]}`.
+    ///
+    /// ```
+    /// use koel::prelude::*;
+    /// let c = Circuit::build("reverse", || {
+    ///     let a: Signal<4> = input("a");
+    ///     output("y", Signal::<4>::from_bits(std::array::from_fn(|i| a.bit(3 - i))));
+    /// });
+    /// assert!(koel::hdl::verilog::emit(&c).contains("{"));
+    /// ```
+    pub fn from_bits(bits: [Signal<1, D>; W]) -> Self {
+        let raws: Vec<Raw> = bits.iter().rev().map(|b| b.0).collect();
+        node(Op::Concat, &raws)
+    }
+
+    /// Copy of `self` with bits `lo + N - 1 ..= lo` replaced by `value`.
+    /// `self` is unchanged. Panics at elaboration unless `lo + N <= W`.
+    ///
+    /// ```
+    /// use koel::prelude::*;
+    /// let c = Circuit::build("patch", || {
+    ///     let a: Signal<8> = input("a");
+    ///     let nib: Signal<4> = input("nib");
+    ///     output("y", a.with_bits(2, nib));
+    /// });
+    /// assert!(koel::hdl::verilog::emit(&c).contains("{_t0, nib, _t1}"));
+    /// ```
+    pub fn with_bits<const N: usize>(self, lo: usize, value: Signal<N, D>) -> Self {
+        let hi = lo + N - 1;
+        assert!(
+            hi < W,
+            "koel: with_bits: bits {hi}..={lo} do not fit in {W} bits"
+        );
+        if N == W {
+            return Signal::from_raw(value.0);
+        }
+
+        // `bits::<N>` needs a compile-time width; these slice widths are only known at runtime.
+        let slice =
+            |hi, lo| with_builder(|b| b.push(Op::Select { hi, lo }, &[self.0], hi - lo + 1));
+
+        let mut parts = Vec::new();
+        if hi + 1 < W {
+            parts.push(slice(W - 1, hi + 1)); // bits above `value`
+        }
+        parts.push(value.0);
+        if lo > 0 {
+            parts.push(slice(lo - 1, 0)); // bits below `value`
+        }
+        node(Op::Concat, &parts)
+    }
+
+    /// Copy of `self` with bit `i` replaced by `b`. See [`Signal::with_bits`].
+    pub fn with_bit(self, i: usize, b: Signal<1, D>) -> Self {
+        self.with_bits(i, b)
+    }
 }
 
 /// Why an integer could not be elaborated as a signal.

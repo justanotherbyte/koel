@@ -63,6 +63,11 @@ fn adder_verilog() {
 }
 
 #[test]
+fn rca_verilog() {
+    lint(&adder_ex::rca::circuit());
+}
+
+#[test]
 fn counter_verilog() {
     let c = counter_ex::counter::circuit();
     let sv = koel::hdl::system_verilog::emit(&c);
@@ -113,6 +118,7 @@ fn uart_verilog() {
 #[test]
 fn examples_simulate() {
     adder_ex::check();
+    adder_ex::check_rca();
     counter_ex::check();
     fsm_ex::check();
     memory_ex::check();
