@@ -4,7 +4,7 @@ koel has no implicit clock. Every register names its clock, and optionally its r
 
 ## Clock, Reset and RegSpec
 
-`Clock` and `Reset` are 1-bit input ports with a role. Registers fire on the clock's rising edge. Reset is synchronous and active high.
+`Clock` is a distinct type. `Reset` is an alias for `Signal<1>`, also written as `Signal`. On each rising clock edge, a register loads its reset value if the reset signal is high.
 
 ```rust
 #[koel::module]
@@ -13,6 +13,8 @@ fn delay(clk: Clock, rst: Reset, d: Signal<8>) -> Signal<8> {
     reg(&spec, d)
 }
 ```
+
+For an active-low input, use `.reset(!rst_n)`. You can also combine reset sources with `.reset(!rst_n | soft_reset)`. The register still samples the result only on the rising clock edge.
 
 Build one `RegSpec` and share it between registers in the same clock domain. Leave out `.reset(rst)` for registers without a reset.
 

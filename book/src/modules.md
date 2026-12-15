@@ -13,7 +13,7 @@ The macro keeps the function and adds a struct with the same name. `counter::cir
 
 ## Ports
 
-Each parameter becomes an input port named after the parameter. A parameter can be a `Signal<W>`, a `Clock` or a `Reset`.
+Each parameter becomes an input port named after the parameter. Use `Clock` for a clock input and `Signal<W>` for data. A one-bit reset port can be written as `Signal` or `Reset`.
 
 The return value becomes the outputs:
 

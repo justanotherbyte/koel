@@ -8,8 +8,6 @@ use crate::signal::{Port, Signal, node};
 
 #[doc(hidden)]
 pub enum ClockKind {}
-#[doc(hidden)]
-pub enum ResetKind {}
 
 /// Clock input for domain `D`. Registers trigger on its rising edge.
 ///
@@ -20,22 +18,16 @@ pub enum ResetKind {}
 /// ```
 pub type Clock<D = Sys> = Signal<1, D, ClockKind>;
 
-/// Synchronous, active-high reset input, sampled by domain `D`'s clock.
+/// A one-bit signal used as a synchronous, active-high reset in domain `D`.
 ///
 /// ```compile_fail
 /// use koel::prelude::*;
 /// let rst: Reset = input("rst");
 /// let _ = RegSpec::new(rst);
 /// ```
-pub type Reset<D = Sys> = Signal<1, D, ResetKind>;
+pub type Reset<D = Sys> = Signal<1, D>;
 
 impl<D: Domain> Port for Clock<D> {
-    fn input(name: &str) -> Self {
-        Self::input_node(name)
-    }
-}
-
-impl<D: Domain> Port for Reset<D> {
     fn input(name: &str) -> Self {
         Self::input_node(name)
     }
@@ -65,6 +57,18 @@ impl<D: Domain> RegSpec<D> {
         }
     }
 
+    /// Load the reset value on rising clock edges when `rst` is high.
+    /// Use `.reset(!rst_n)` for an active-low input.
+    ///
+    /// The reset must belong to the clock's domain.
+    /// ```compile_fail,E0308
+    /// use koel::prelude::*;
+    /// #[derive(Domain)]
+    /// struct Eth;
+    /// let clk: Clock<Eth> = input("clk");
+    /// let rst: Signal = input("rst");
+    /// let _ = RegSpec::new(clk).reset(rst);
+    /// ```
     pub fn reset(self, rst: Reset<D>) -> Self {
         RegSpec {
             reset: Some(rst.0),
