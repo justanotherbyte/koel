@@ -88,3 +88,14 @@ fn directory_does_not_follow_symlinks() {
     assert!(!link.exists());
     assert!(keep.exists());
 }
+
+#[test]
+fn invalid_destination_does_not_create_directories() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing");
+    let err = Verilog
+        .write(&[], Output::Directory(&missing.join("..")))
+        .unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+    assert!(!missing.exists());
+}

@@ -16,7 +16,7 @@ use crate::Circuit;
 use std::collections::HashMap;
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub mod system_verilog;
 pub mod verilog;
@@ -41,8 +41,20 @@ pub trait HDLTransformer {
     /// File extension without the dot, such as `"v"`.
     fn extension(&self) -> &'static str;
 
-    /// Write `circuits` in order. A name repeated with an identical body is written
-    /// once; a name repeated with a different body is an `InvalidInput` error.
+    /// Write modules in order, emitting identical definitions only once.
+    ///
+    /// [Directory output](Output::Directory) deletes **all** existing contents
+    /// after checking module names. Use a dedicated output directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidInput`] for conflicting definitions of the same
+    /// module or, in directory mode, an unsafe module name or destination.
+    /// The destination must have a final name and cannot be a symlink, the
+    /// working directory, or an ancestor of the working directory.
+    ///
+    /// Filesystem errors propagate to the caller. A failed cleanup or write
+    /// can leave the output incomplete.
     fn write(&self, circuits: &[Circuit], out: Output) -> io::Result<()> {
         let mut modules: Vec<(&str, String)> = Vec::new();
         let mut seen: HashMap<&str, usize> = HashMap::new();
@@ -83,7 +95,8 @@ pub trait HDLTransformer {
                     }
                 }
 
-                prepare_directory(dir)?;
+                let dir = output_directory(dir)?;
+                clear_directory(&dir)?;
                 let mut filelist = String::new();
                 for (name, source) in &modules {
                     let file = format!("{name}.{}", self.extension());
@@ -97,23 +110,35 @@ pub trait HDLTransformer {
     }
 }
 
-fn prepare_directory(dir: &Path) -> io::Result<()> {
-    fs::create_dir_all(dir)?;
-    if dir.file_name().is_none()
-        || dir.components().as_path().symlink_metadata()?.is_symlink()
-        || Path::new(".")
-            .canonicalize()?
-            .starts_with(dir.canonicalize()?)
-    {
-        return Err(io::Error::new(
+fn output_directory(dir: &Path) -> io::Result<PathBuf> {
+    let refuse = |reason: &str| {
+        io::Error::new(
             ErrorKind::InvalidInput,
             format!(
-                "koel: refusing to clear output directory `{}`",
+                "koel: refusing to clear `{}` because {reason}",
                 dir.display()
             ),
-        ));
+        )
+    };
+    if dir.file_name().is_none() {
+        return Err(refuse("the path has no final directory name"));
     }
 
+    fs::create_dir_all(dir)?;
+    // Strip trailing separators so metadata for `link/` describes the link itself.
+    if dir.components().as_path().symlink_metadata()?.is_symlink() {
+        return Err(refuse("it is a symlink"));
+    }
+    let resolved = dir.canonicalize()?;
+    if Path::new(".").canonicalize()?.starts_with(&resolved) {
+        return Err(refuse(
+            "it is the working directory or one of its ancestors",
+        ));
+    }
+    Ok(resolved)
+}
+
+fn clear_directory(dir: &Path) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
         if entry.file_type()?.is_dir() {
@@ -123,4 +148,18 @@ fn prepare_directory(dir: &Path) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_directory_rejects_working_directory_and_ancestors() {
+        let cwd = std::env::current_dir().unwrap();
+        for dir in cwd.ancestors() {
+            let err = output_directory(dir).unwrap_err();
+            assert_eq!(err.kind(), ErrorKind::InvalidInput);
+        }
+    }
 }
