@@ -16,6 +16,8 @@ fn ops() -> Circuit {
         output("and", a & b);
         output("or", a | b);
         output("xor", a ^ b);
+        output("shl", a << 1);
+        output("shr", a >> 1);
         output("not", !a);
         output("eq", a.eq(b));
         output("lt", a.lt(b));
@@ -49,6 +51,8 @@ proptest! {
             ("and", a & b),
             ("or", a | b),
             ("xor", a ^ b),
+            ("shl", (a << 1) & 0xff),
+            ("shr", a >> 1),
             ("not", !a & 0xff),
             ("eq", (a == b) as u64),
             ("lt", (a < b) as u64),
@@ -89,6 +93,45 @@ proptest! {
         prop_assert_eq!(dut.get("not"), !a);
         prop_assert_eq!(dut.get("cat"), a << 32 | (b & m(32)));
         prop_assert_eq!(dut.get("sx"), a as u32 as i32 as i64 as u64);
+    }
+}
+
+#[test]
+fn logical_shifts_preserve_width_and_domain_at_boundaries() {
+    #[derive(Domain)]
+    struct Slow;
+
+    let c = Circuit::build("shifts", || {
+        let q: Signal<8, Slow> = input("q");
+        let left: Signal<8, Slow> = q << 7;
+        let right: Signal<8, Slow> = q >> 7;
+        output("left", left);
+        output("right", right);
+        output("identity", (q << 0) >> 0);
+        output("left_width", q << 8);
+        output("right_width", q >> 8);
+        output("left_large", q << usize::MAX);
+        output("right_large", q >> usize::MAX);
+        output("single", q.bit(0) >> 1);
+    });
+    let v = koel::hdl::verilog::emit(&c);
+    assert!(v.contains("q << 7"));
+    assert!(v.contains("q >> 7"));
+
+    let mut dut = Dut::<Icarus>::open(&c).unwrap();
+    dut.set("q", 0x83);
+    dut.eval();
+    assert_eq!(dut.get("left"), 0x80);
+    assert_eq!(dut.get("right"), 1);
+    assert_eq!(dut.get("identity"), 0x83);
+    for name in [
+        "left_width",
+        "right_width",
+        "left_large",
+        "right_large",
+        "single",
+    ] {
+        assert_eq!(dut.get(name), 0, "{name}");
     }
 }
 
