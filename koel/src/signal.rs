@@ -1,6 +1,6 @@
 use std::fmt;
 use std::marker::PhantomData;
-use std::ops::{Add, BitAnd, BitOr, BitXor, Not, Sub};
+use std::ops::{Add, BitAnd, BitOr, BitXor, Not, Shl, Shr, Sub};
 
 use crate::bits::Bits;
 use crate::bundle::Operand;
@@ -10,6 +10,9 @@ use crate::ir::{Op, Raw, try_with_builder, with_builder};
 /// A `W`-bit value in clock domain `D`, in the circuit being elaborated.
 /// A cheap `Copy` handle. `D` defaults to [`Sys`]; it exists only in the
 /// Rust types and is erased in the Verilog.
+///
+/// Logical shifts (`q << 1`, `q >> 1`) take a `usize` count and preserve width
+/// and domain. Vacated bits are zero, so shifts by `W` or more yield zero.
 ///
 /// Use `try_from` for checked integer conversions during elaboration.
 /// A failed conversion leaves the circuit unchanged.
@@ -90,6 +93,22 @@ macro_rules! binop {
     )*};
 }
 binop!(Add add Add, Sub sub Sub, BitAnd bitand And, BitOr bitor Or, BitXor bitxor Xor);
+
+impl<const W: usize, D: Domain> Shl<usize> for Signal<W, D> {
+    type Output = Self;
+
+    fn shl(self, amount: usize) -> Self {
+        node(Op::Shl(amount), &[self.0])
+    }
+}
+
+impl<const W: usize, D: Domain> Shr<usize> for Signal<W, D> {
+    type Output = Self;
+
+    fn shr(self, amount: usize) -> Self {
+        node(Op::Shr(amount), &[self.0])
+    }
+}
 
 impl<const W: usize, D: Domain> Not for Signal<W, D> {
     type Output = Signal<W, D>;

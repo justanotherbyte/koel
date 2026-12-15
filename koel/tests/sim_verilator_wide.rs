@@ -155,3 +155,17 @@ fn reg_512() {
     assert_eq!(dut.get("q"), Bits::from_words(&words));
     assert_eq!(dut.get("a"), Bits::from_words(&words));
 }
+
+#[test]
+fn shifts_cross_word_boundaries() {
+    let c = Circuit::build("wide_shifts", || {
+        let q: Signal<129> = input("q");
+        output("left", q << 65);
+        output("right", q >> 65);
+    });
+    let mut dut = Dut::<Verilator>::open(&c).unwrap();
+    dut.set("q", Bits::from_words(&[1, 0, 1]));
+    dut.eval();
+    assert_eq!(dut.get("left"), Bits::from_words(&[0, 2]));
+    assert_eq!(dut.get("right"), 1u64 << 63);
+}

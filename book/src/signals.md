@@ -60,6 +60,8 @@ Arithmetic and bitwise operators preserve the signal width. The right operand ca
 | `a ^ b` | `a ^ b` | |
 | `!a` | `~a` | one operand |
 
+Logical shifts take a `usize` count fixed during elaboration. Both `q << 1` and `q >> 1` keep the width and clock domain of `q`, discard bits shifted out, and fill vacated bits with zeros. A count of zero leaves the value unchanged. A count of `W` or more yields zero.
+
 ## Comparisons
 
 Inside `#[koel::module]`, compare signals with `==`, `!=`, `<`, `<=`, `>` and `>=`. Either side can be an integer. Ordering is unsigned. The result is a one-bit signal in the same clock domain.

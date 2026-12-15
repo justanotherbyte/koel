@@ -184,6 +184,9 @@ impl Dialect {
                 Op::And => format!("{} & {}", a(0), a(1)),
                 Op::Or => format!("{} | {}", a(0), a(1)),
                 Op::Xor => format!("{} ^ {}", a(0), a(1)),
+                // Larger counts also yield zero and may overflow a Verilog integer.
+                Op::Shl(k) => format!("{} << {}", a(0), (*k).min(n.width)),
+                Op::Shr(k) => format!("{} >> {}", a(0), (*k).min(n.width)),
                 Op::Not => format!("~{}", a(0)),
                 Op::Eq => format!("{} == {}", a(0), a(1)),
                 Op::Lt => format!("{} < {}", a(0), a(1)),
