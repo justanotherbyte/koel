@@ -214,3 +214,20 @@ pub struct StructOutputNeedsDerive;
 /// }
 /// ```
 pub struct InterfaceNotRegistered;
+
+/// ```compile_fail,E0277
+/// use koel::prelude::*;
+///
+/// #[derive(Interface)]
+/// struct ClkIn {
+///     clk: Clock,
+/// }
+///
+/// #[koel::module]
+/// fn top(c: ClkIn) -> ClkIn {
+///     c
+/// }
+///
+/// fn main() {}
+/// ```
+pub struct ClockInterfaceNotOutput;
