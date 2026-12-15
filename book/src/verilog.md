@@ -10,7 +10,9 @@ std::fs::write("counter.v", Verilog.transform(&circuit))?;
 std::fs::write("counter.sv", SystemVerilog.transform(&circuit))?;
 ```
 
-To write several modules, use `write` with an `Output`. `Output::Directory` writes one `<name>.v` or `<name>.sv` per module and a `filelist.f` of relative paths. `Output::File` writes all modules into one file.
+To write several modules, use `write` with an `Output`. `Output::Directory` writes one `<name>.v` or `<name>.sv` per module and a `filelist.f` of relative paths. `Output::File` replaces only the named file with all modules.
+
+Use a dedicated directory for `Output::Directory`. Koel deletes **all files and subdirectories** there before writing the new design. It refuses to clear a symlink, the working directory, or any of its ancestors.
 
 ```rust
 use koel::hdl::{HDLTransformer, Output, SystemVerilog};

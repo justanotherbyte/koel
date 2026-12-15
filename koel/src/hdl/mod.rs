@@ -14,6 +14,7 @@
 
 use crate::Circuit;
 use std::collections::HashMap;
+use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
@@ -29,6 +30,7 @@ pub enum Output<'a> {
     /// Every module in one file.
     File(&'a Path),
     /// One `<module>.<extension>` file per module, plus a `filelist.f` of relative paths.
+    /// Use a dedicated directory. Writing removes all existing files and subdirectories.
     Directory(&'a Path),
 }
 
@@ -63,12 +65,10 @@ pub trait HDLTransformer {
         match out {
             Output::File(path) => {
                 let sources: Vec<&str> = modules.iter().map(|(_, s)| s.as_str()).collect();
-                std::fs::write(path, sources.join("\n"))
+                fs::write(path, sources.join("\n"))
             }
             Output::Directory(dir) => {
-                std::fs::create_dir_all(dir)?;
-                let mut filelist = String::new();
-                for (name, source) in &modules {
+                for (name, _) in &modules {
                     // Escaped HDL names may hold `/` or `.`, which would escape `dir`.
                     let safe = !name.is_empty()
                         && !name.starts_with('.')
@@ -81,13 +81,46 @@ pub trait HDLTransformer {
                             format!("koel: module name `{name}` is not a safe file name"),
                         ));
                     }
+                }
+
+                prepare_directory(dir)?;
+                let mut filelist = String::new();
+                for (name, source) in &modules {
                     let file = format!("{name}.{}", self.extension());
-                    std::fs::write(dir.join(&file), source)?;
+                    fs::write(dir.join(&file), source)?;
                     filelist.push_str(&file);
                     filelist.push('\n');
                 }
-                std::fs::write(dir.join("filelist.f"), filelist)
+                fs::write(dir.join("filelist.f"), filelist)
             }
         }
     }
+}
+
+fn prepare_directory(dir: &Path) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    if dir.file_name().is_none()
+        || dir.components().as_path().symlink_metadata()?.is_symlink()
+        || Path::new(".")
+            .canonicalize()?
+            .starts_with(dir.canonicalize()?)
+    {
+        return Err(io::Error::new(
+            ErrorKind::InvalidInput,
+            format!(
+                "koel: refusing to clear output directory `{}`",
+                dir.display()
+            ),
+        ));
+    }
+
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            fs::remove_dir_all(entry.path())?;
+        } else {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
 }
