@@ -3,6 +3,7 @@
 #include "Vtop.h"
 #include "verilated.h"
 #include "verilated_syms.h"
+#include "verilated_vcd_c.h"
 
 #include <cstdint>
 #include <cstring>
@@ -20,6 +21,7 @@ struct Slot {
 struct Koel {
     VerilatedContext ctx;
     Vtop* model = nullptr;
+    VerilatedVcdC* vcd = nullptr;  // null unless a VCD was asked for
     std::vector<Slot> slots;
 };
 
@@ -46,10 +48,20 @@ std::string bare(const char* name) {
 
 extern "C" {
 
-void* koel_new(uint32_t signals) {
+// `vcd` is a path to dump every signal to, or null.
+void* koel_new(uint32_t signals, const char* vcd) {
     auto* k = new Koel;  // the context constructor pins itself on this thread
     k->ctx.threads(1);   // the default starts nproc - 1 idle workers per model
+    if (vcd) k->ctx.traceEverOn(true);  // must precede the model
     k->model = new Vtop{&k->ctx};
+    // 1ns per eval, as the Icarus testbench's `#1`. After the model, whose constructor sets 1ps.
+    k->ctx.timeunit(-9);
+    k->ctx.timeprecision(-9);
+    if (vcd) {
+        k->vcd = new VerilatedVcdC;
+        k->model->trace(k->vcd, 99);
+        k->vcd->open(vcd);
+    }
     k->model->eval();
     k->slots.resize(signals);
     return k;
@@ -58,11 +70,20 @@ void* koel_new(uint32_t signals) {
 void koel_free(void* p) {
     auto* k = pin(p);
     k->model->final();
+    if (k->vcd) {
+        k->vcd->close();
+        delete k->vcd;
+    }
     delete k->model;
     delete k;
 }
 
-void koel_eval(void* p) { pin(p)->model->eval(); }
+void koel_eval(void* p) {
+    auto* k = pin(p);
+    k->model->eval();
+    if (k->vcd) k->vcd->dump(k->ctx.time());
+    k->ctx.timeInc(1);
+}
 
 // Inputs live in scope TOP.TOP (the model's ports); everything else in the module's scope.
 // Returns 0 on success, 1 if no variable has this name and storage kind.

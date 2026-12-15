@@ -1,4 +1,5 @@
 /target
+sim_build/
 .claude/
 .impeccable/
 Cargo.lock

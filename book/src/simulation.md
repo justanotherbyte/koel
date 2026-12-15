@@ -75,3 +75,20 @@ for i in 1..=300u64 {
 ```
 
 With several clocks, call `tick` with each clock's input name, in whatever order and ratio the test needs.
+
+## Waveforms
+
+`open_vcd` opens a `Dut` that dumps every signal, `_tN` temporaries included, to a VCD file:
+
+```rust
+let mut dut = Dut::<Icarus>::open_vcd(&counter::circuit(), "wave.vcd")?;
+```
+
+For `#[koel::test]`, set `KOEL_VCD=1`. Each test writes `sim_build/<module path>/<test>/dump.vcd` in the crate root:
+
+```sh
+KOEL_VCD=1 cargo test counter_on_icarus
+# koel/sim_build/sim/counter_on_icarus/dump.vcd
+```
+
+Each `eval` advances time by 1ns, so one `step` is a 2ns clock period. The file is complete once the `Dut` is dropped. Icarus puts the signals under `koel_tb.dut`, and Verilator puts them under `TOP.<module>`.

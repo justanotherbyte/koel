@@ -190,3 +190,41 @@ fn reset_expressions_are_sampled_on_the_rising_edge(dut: &mut Dut<Icarus>) {
     assert_eq!(dut.get("external"), 0);
     assert_eq!(dut.get("combined"), 0);
 }
+
+/// Run the counter 4 clocks into a VCD and return the file once the `Dut` is dropped.
+fn counter_vcd<S: koel::sim::Simulator>() -> String {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("wave.vcd");
+    {
+        let mut dut = Dut::<S>::open_vcd(&counter::circuit(), &path).unwrap();
+        dut.set("rst", 1);
+        dut.step();
+        dut.set("rst", 0);
+        dut.set("en", 1);
+        for _ in 0..4 {
+            dut.step();
+        }
+        assert_eq!(dut.get("out"), 4);
+    }
+    std::fs::read_to_string(&path).unwrap()
+}
+
+/// 1ns per eval, the `out` port and an internal node, and 10 evals: timestamps up to #9.
+fn assert_counter_vcd(vcd: &str) {
+    let one_ns = vcd.contains("$timescale 1ns $end") || vcd.contains("$timescale\n\t1ns\n$end");
+    assert!(one_ns, "timescale is not 1ns:\n{vcd}");
+    for var in [" out ", " _t1 "] {
+        assert!(vcd.contains(var), "no `{var}` variable:\n{vcd}");
+    }
+    assert!(vcd.lines().any(|l| l == "#9"), "no time 9:\n{vcd}");
+}
+
+#[test]
+fn icarus_dumps_a_vcd() {
+    assert_counter_vcd(&counter_vcd::<Icarus>());
+}
+
+#[test]
+fn verilator_dumps_a_vcd() {
+    assert_counter_vcd(&counter_vcd::<Verilator>());
+}

@@ -15,13 +15,29 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 const SHIM: &str = include_str!("verilator_shim.cpp");
-const RUNTIME: [&str; 3] = [
+const RUNTIME: [&str; 4] = [
     "verilated.cpp",
     "verilated_dpi.cpp",
     "verilated_threads.cpp",
+    "verilated_vcd_c.cpp",
 ];
 
-type New = unsafe extern "C" fn(u32) -> *mut c_void;
+/// `verilator` flags; part of the cache key.
+const VERILATE: [&str; 11] = [
+    "--cc",
+    "--trace",
+    "--trace-underscore", // koel's internal nodes are `_tN`
+    "--public-flat-rw",
+    "--prefix",
+    "Vtop",
+    "-Mdir",
+    "obj_dir",
+    "-Wno-fatal",
+    "-f",
+    "filelist.f",
+];
+
+type New = unsafe extern "C" fn(u32, *const c_char) -> *mut c_void;
 type Free = unsafe extern "C" fn(*mut c_void);
 type Eval = unsafe extern "C" fn(*mut c_void);
 type Bind = unsafe extern "C" fn(*mut c_void, u32, *const c_char, c_int, u32) -> c_int;
@@ -50,15 +66,24 @@ pub struct Verilator {
 unsafe impl Send for Verilator {}
 
 impl Simulator for Verilator {
-    fn open(circuit: &Circuit, index: &Index) -> Result<Self, Error> {
+    fn open(circuit: &Circuit, index: &Index, vcd: Option<&Path>) -> Result<Self, Error> {
         let tools = Tools::get()?;
         let rtl = Verilog.transform(circuit);
         let dir = cache_dir(
             "verilator",
-            &[tools.version.as_bytes(), SHIM.as_bytes(), rtl.as_bytes()],
+            &[
+                tools.version.as_bytes(),
+                SHIM.as_bytes(),
+                VERILATE.join(" ").as_bytes(),
+                rtl.as_bytes(),
+            ],
         );
         let runtime = runtime(tools)?;
         build_once(&dir, |tmp| build(tools, &runtime, circuit, tmp))?;
+        let vcd = vcd
+            .map(|p| CString::new(p.as_os_str().as_encoded_bytes()))
+            .transpose()
+            .map_err(|_| Error::new("koel: VCD path contains a NUL byte"))?;
 
         // SAFETY: the library is our shim built above; the types match its extern "C" functions.
         unsafe {
@@ -74,7 +99,10 @@ impl Simulator for Verilator {
                 set_words: *lib.get(b"koel_set_words").map_err(symbol)?,
                 get_words: *lib.get(b"koel_get_words").map_err(symbol)?,
                 widths: index.signals.iter().map(|s| s.width).collect(),
-                model: new(index.signals.len() as u32),
+                model: new(
+                    index.signals.len() as u32,
+                    vcd.as_ref().map_or(std::ptr::null(), |p| p.as_ptr()),
+                ),
                 _lib: lib,
             };
             for (id, s) in index.signals.iter().enumerate() {
@@ -169,9 +197,10 @@ impl Tools {
             format!("-I{inc}"),
             format!("-I{inc}/vltstd"),
             "-DVERILATOR=1".into(),
-            "-DVM_TRACE=0".into(),
+            // Tracing costs no measurable build or step time while no VCD is open.
+            "-DVM_TRACE=1".into(),
             "-DVM_TRACE_FST=0".into(),
-            "-DVM_TRACE_VCD=0".into(),
+            "-DVM_TRACE_VCD=1".into(),
             "-faligned-new".into(),
             "-fPIC".into(),
             "-Os".into(),
@@ -221,17 +250,9 @@ fn runtime(tools: &Tools) -> Result<PathBuf, Error> {
 fn build(tools: &Tools, runtime: &Path, circuit: &Circuit, tmp: &Path) -> Result<(), Error> {
     Verilog.write(std::slice::from_ref(circuit), Output::Directory(tmp))?;
     std::fs::write(tmp.join("shim.cpp"), SHIM)?;
-    run(Command::new(&tools.verilator).current_dir(tmp).args([
-        "--cc",
-        "--public-flat-rw",
-        "--prefix",
-        "Vtop",
-        "-Mdir",
-        "obj_dir",
-        "-Wno-fatal",
-        "-f",
-        "filelist.f",
-    ]))?;
+    run(Command::new(&tools.verilator)
+        .current_dir(tmp)
+        .args(VERILATE))?;
 
     // What `verilator_includer` does in Verilator's own makefile.
     let obj = tmp.join("obj_dir");
