@@ -40,7 +40,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// [`Dut`] does name lookup and width masking once for every backend.
 pub trait Simulator: Sized {
     /// Build `circuit` (or load it from the cache) and start a simulation.
-    fn open(circuit: &Circuit, index: &Index) -> Result<Self, Error>;
+    /// With `vcd`, an absolute path, dump every signal there; each `eval` is 1ns.
+    fn open(circuit: &Circuit, index: &Index, vcd: Option<&Path>) -> Result<Self, Error>;
     /// Drive input `id`. `value` is already exactly the input's width.
     fn set(&mut self, id: u32, value: &Bits);
     /// Read signal `id`. `&mut` because a backend may need a round trip to read.
@@ -225,9 +226,37 @@ pub struct Dut<S: Simulator> {
 
 impl<S: Simulator> Dut<S> {
     pub fn open(circuit: &Circuit) -> Result<Self, Error> {
+        Self::open_with(circuit, None)
+    }
+
+    /// [`open`](Self::open), dumping every signal to a VCD file at `path`.
+    /// Each [`eval`](Self::eval) advances time by 1ns, so a [`step`](Self::step)
+    /// is a 2ns clock period. The file is complete once the `Dut` is dropped.
+    pub fn open_vcd(circuit: &Circuit, path: impl AsRef<Path>) -> Result<Self, Error> {
+        // The simulator runs in its cache directory, so a relative path would land there.
+        let path = std::path::absolute(path)?;
+        Self::open_with(circuit, Some(&path))
+    }
+
+    /// What `#[koel::test]` calls with the test's path, such as `sim::counts`.
+    /// With `KOEL_VCD=1`, [`open_vcd`](Self::open_vcd) to `sim_build/sim/counts/dump.vcd`
+    /// in the current directory (the crate root under `cargo test`); else [`open`](Self::open).
+    #[doc(hidden)]
+    pub fn open_test(circuit: &Circuit, test: &str) -> Result<Self, Error> {
+        if std::env::var_os("KOEL_VCD").is_none_or(|v| v.is_empty() || v == "0") {
+            return Self::open(circuit);
+        }
+        let dir: PathBuf = std::iter::once("sim_build")
+            .chain(test.split("::"))
+            .collect();
+        std::fs::create_dir_all(&dir)?;
+        Self::open_vcd(circuit, dir.join("dump.vcd"))
+    }
+
+    fn open_with(circuit: &Circuit, vcd: Option<&Path>) -> Result<Self, Error> {
         let index = Index::new(circuit);
         Ok(Dut {
-            sim: S::open(circuit, &index)?,
+            sim: S::open(circuit, &index, vcd)?,
             index,
             circuit: circuit.name.clone(),
         })

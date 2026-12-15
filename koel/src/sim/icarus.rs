@@ -9,6 +9,7 @@ use crate::hdl::{HDLTransformer, Output, Verilog};
 use crate::{Bits, Circuit};
 use std::fmt::Write as _;
 use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::OnceLock;
 
@@ -21,7 +22,7 @@ pub struct Icarus {
 }
 
 impl Simulator for Icarus {
-    fn open(circuit: &Circuit, index: &Index) -> Result<Self, Error> {
+    fn open(circuit: &Circuit, index: &Index, vcd: Option<&Path>) -> Result<Self, Error> {
         let rtl = Verilog.transform(circuit);
         let tb = testbench(index);
         let dir = cache_dir(
@@ -41,9 +42,12 @@ impl Simulator for Icarus {
             ]))?;
             Ok(())
         })?;
-        let mut child = Command::new("vvp")
-            .current_dir(&dir)
-            .args(["-n", "sim.vvp"])
+        let mut vvp = Command::new("vvp");
+        vvp.current_dir(&dir).args(["-n", "sim.vvp"]);
+        if let Some(path) = vcd {
+            vvp.arg(format!("+vcd={}", path.display()));
+        }
+        let mut child = vvp
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -142,6 +146,13 @@ fn testbench(index: &Index) -> String {
 module koel_tb;
 {regs}
   {module} dut ({ports});
+
+  // A plusarg, not part of the testbench text, so one build serves both.
+  reg [8*4096-1:0] vcd;
+  initial if ($value$plusargs("vcd=%s", vcd)) begin
+    $dumpfile(vcd);
+    $dumpvars(0, dut);
+  end
 
   integer stdin = 32'h8000_0000;
   integer r, id;

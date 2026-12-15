@@ -209,7 +209,10 @@ fn expand_test(mut module: syn::Path, f: ItemFn) -> syn::Result<TokenStream2> {
         #vis fn #name() {
             #body
             let __koel_circuit = #module::circuit #generics ();
-            let mut __koel_dut = ::koel::sim::Dut::open(&__koel_circuit)
+            let mut __koel_dut = ::koel::sim::Dut::open_test(
+                &__koel_circuit,
+                ::core::concat!(::core::module_path!(), "::", ::core::stringify!(#name)),
+            )
                 .unwrap_or_else(|e| panic!("{e}"));
             __koel_body(&mut __koel_dut)
         }
