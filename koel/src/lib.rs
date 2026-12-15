@@ -42,6 +42,7 @@ mod bundle;
 mod circuit;
 mod comparison;
 mod domain;
+mod interface;
 pub mod hdl;
 pub mod ir;
 #[cfg(doctest)]
@@ -55,7 +56,8 @@ pub use bits::{Bits, IntoBits};
 pub use bundle::{Bundle, Operand, Stream, mux};
 pub use circuit::Circuit;
 pub use domain::{Async, Domain, Sys, assume_domain, sync2};
-pub use koel_macros::{Bundle, Domain, module, test};
+pub use interface::Interface;
+pub use koel_macros::{Bundle, Domain, Interface, module, test};
 pub use mem::{Mem, MemReader};
 pub use reg::{Clock, Reg, RegSpec, Reset, Wire, reg, reg_fb};
 pub use signal::{ConstantError, Port, Signal, constant, input, output};
@@ -88,35 +90,13 @@ pub mod __private {
         }
     }
 
-    /// A module return value: a signal, or a `#[derive(Bundle)]` struct of them.
-    /// Each signal becomes one output port. Fields may sit in different domains.
-    #[diagnostic::on_unimplemented(
-        message = "`{Self}` cannot be a module output",
-        note = "return a `Signal`, a tuple of them, or a struct with `#[derive(Bundle)]`"
-    )]
-    pub trait OutputPorts {
-        /// `prefix` is the port name the caller gave, or `None` for a bare return.
-        fn output_ports(self, prefix: Option<&str>);
-    }
 
-    impl<const W: usize, D> OutputPorts for Signal<W, D> {
-        fn output_ports(self, prefix: Option<&str>) {
-            crate::output(prefix.unwrap_or("out"), self);
-        }
-    }
-
-    /// `prefix_field`, or `field` alone when there is no prefix.
-    pub fn port_name(prefix: Option<&str>, field: &str) -> String {
-        match prefix {
-            Some(p) => format!("{p}_{field}"),
-            None => field.to_owned(),
-        }
-    }
+    pub use crate::interface::port_name;
 }
 
 pub mod prelude {
     pub use crate::{
-        Async, Bits, Bundle, Circuit, Clock, Domain, Dut, Icarus, Logic, Mem, MemReader, Port, Reg,
+        Async, Bits, Bundle, Circuit, Clock, Domain, Dut, Icarus, Interface, Logic, Mem, MemReader, Port, Reg,
         RegSpec, Reset, Signal, Stream, Sys, Verilator, Wire, constant, input, mux, output, reg,
         reg_fb, sync2,
     };

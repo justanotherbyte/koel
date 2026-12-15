@@ -1,0 +1,33 @@
+//! Interfaces: structs of signals that a module exposes as separate ports.
+
+use crate::signal::{Signal, output};
+
+/// A group of ports. Implement with `#[derive(Interface)]`.
+///
+/// Unlike a [`Bundle`](crate::Bundle), the fields are separate wires, not one
+/// value: each may sit in its own domain, and `reg` and `mux` do not accept it.
+/// A module that returns an interface gets one output port per field.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` cannot be a module output",
+    note = "return a `Signal`, a tuple of them, or a struct with `#[derive(Interface)]`"
+)]
+pub trait Interface {
+    /// Drive one output port per signal. `prefix` is the port name the
+    /// caller gave, or `None` for a bare module return.
+    #[doc(hidden)]
+    fn output_ports(self, prefix: Option<&str>);
+}
+
+impl<const W: usize, D> Interface for Signal<W, D> {
+    fn output_ports(self, prefix: Option<&str>) {
+        output(prefix.unwrap_or("out"), self);
+    }
+}
+
+/// `prefix_field`, or `field` alone when there is no prefix.
+pub fn port_name(prefix: Option<&str>, field: &str) -> String {
+    match prefix {
+        Some(p) => format!("{p}_{field}"),
+        None => field.to_owned(),
+    }
+}
