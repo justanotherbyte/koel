@@ -16,7 +16,9 @@ use syn::{
 ///
 /// Generates a braced `struct <fn_name> {}` (type namespace only, so it
 /// coexists with the fn) whose `circuit()` returns a `koel::Circuit`.
-/// Parameters become input ports. A single `Signal` return becomes port `out`.
+/// Parameters become input ports. A `#[derive(Interface)]` parameter `bus`
+/// gives one input port per field, named `bus_field`.
+/// A single `Signal` return becomes port `out`.
 /// A `#[derive(Interface)]` struct return gives one port per field, named after
 /// the field (nested structs give `outer_inner`).
 /// A tuple return takes port names from a tail like `(sum, carry)` of plain
@@ -383,6 +385,7 @@ fn derive_bundle_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> {
 /// `#[derive(Interface)]` on a struct of signals (or nested interfaces).
 ///
 /// A module returning it gets one output port per field, named `prefix_field`.
+/// A module parameter `bus` of this type gets one input port per field, `bus_field`.
 /// No domain bound, so the fields may sit in different domains.
 #[proc_macro_derive(Interface)]
 pub fn derive_interface(item: TokenStream) -> TokenStream {
@@ -401,39 +404,57 @@ fn derive_interface_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> 
     };
     let name = &input.ident;
     let (impl_g, ty_g, _) = input.generics.split_for_impl();
-    let mut where_clause = input
-        .generics
-        .where_clause
-        .clone()
-        .unwrap_or_else(|| parse_quote!(where));
-    for f in &data.fields {
-        let ty = &f.ty;
-        // `for<'a>` keeps a bound on a concrete field type from being a hard error here.
-        where_clause
-            .predicates
-            .push(parse_quote!(for<'__koel> #ty: ::koel::Interface));
-    }
-    let calls = data.fields.members().map(|m| {
-        let port = match &m {
-            syn::Member::Named(i) => {
-                let s = i.unraw().to_string();
-                quote!(::koel::__private::port_name(prefix, #s))
-            }
-            // Tuple fields get `out_0`, `out_1`, ... so the port name is a valid identifier.
-            syn::Member::Unnamed(i) => {
-                let s = i.index.to_string();
-                quote!(::koel::__private::port_name(
-                    ::core::option::Option::Some(prefix.unwrap_or("out")),
-                    #s
-                ))
+    // `for<'a>` keeps a bound on a concrete field type from being a hard error here.
+    let bounds = |tr: TokenStream2| {
+        let mut w = input
+            .generics
+            .where_clause
+            .clone()
+            .unwrap_or_else(|| parse_quote!(where));
+        for f in &data.fields {
+            let ty = &f.ty;
+            w.predicates.push(parse_quote!(for<'__koel> #ty: #tr));
+        }
+        w
+    };
+    let out_where = bounds(quote!(::koel::Interface));
+    let in_where = bounds(quote!(::koel::Port));
+    let members: Vec<syn::Member> = data.fields.members().collect();
+    let fields: Vec<String> = members
+        .iter()
+        .map(|m| match m {
+            syn::Member::Named(i) => i.unraw().to_string(),
+            syn::Member::Unnamed(i) => i.index.to_string(),
+        })
+        .collect();
+    let outs = members.iter().zip(&fields).map(|(m, f)| {
+        // A tuple field with no prefix gets `out_0`, so the port name is a valid identifier.
+        let prefix = match m {
+            syn::Member::Named(_) => quote!(prefix),
+            syn::Member::Unnamed(_) => {
+                quote!(::core::option::Option::Some(prefix.unwrap_or("out")))
             }
         };
-        quote!(::koel::Interface::output_ports(self.#m, ::core::option::Option::Some(&#port));)
+        quote!(::koel::Interface::output_ports(
+            self.#m,
+            ::core::option::Option::Some(&::koel::__private::port_name(#prefix, #f)),
+        );)
     });
+    let tys = data.fields.iter().map(|f| &f.ty);
     Ok(quote! {
-        impl #impl_g ::koel::Interface for #name #ty_g #where_clause {
+        impl #impl_g ::koel::Interface for #name #ty_g #out_where {
             fn output_ports(self, prefix: ::core::option::Option<&str>) {
-                #(#calls)*
+                #(#outs)*
+            }
+        }
+
+        impl #impl_g ::koel::Port for #name #ty_g #in_where {
+            fn input(name: &str) -> Self {
+                Self {
+                    #(#members: <#tys as ::koel::Port>::input(
+                        &::koel::__private::port_name(::core::option::Option::Some(name), #fields),
+                    ),)*
+                }
             }
         }
     })
