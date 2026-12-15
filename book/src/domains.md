@@ -18,7 +18,7 @@ fn top(sys_clk: Clock, eth_clk: Clock<Eth>, en: Signal<1>, rx_valid: Signal<1, E
 }
 ```
 
-`RegSpec<D>` only accepts a `Clock<D>` and `Reset<D>`. `reg`, `reg_fb` and `.enable` need the data in the spec's domain.
+`RegSpec<D>` takes a `Clock<D>` and an optional one-bit reset in the same domain. `Reset<D>` is an alias for `Signal<1, D>`. `reg`, `reg_fb` and `.enable` need the data in the spec's domain.
 
 ## Mixing domains is a type error
 

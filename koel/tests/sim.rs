@@ -157,3 +157,36 @@ fn verilator_models_run_on_parallel_threads() {
         h.join().unwrap();
     }
 }
+
+#[koel::module]
+fn reset_sources(clk: Clock, rst_n: Signal, soft_reset: Reset, d: Signal) -> (Signal, Signal) {
+    let spec = RegSpec::new(clk);
+    let external = reg(&spec.reset(!rst_n), d);
+    let combined = reg(&spec.reset(!rst_n | soft_reset), d);
+    (external, combined)
+}
+
+#[koel::test(reset_sources)]
+fn reset_expressions_are_sampled_on_the_rising_edge(dut: &mut Dut<Icarus>) {
+    dut.set("d", 1);
+    dut.set("rst_n", 1);
+    dut.set("soft_reset", 0);
+    dut.step();
+    assert_eq!(dut.get("external"), 1);
+    assert_eq!(dut.get("combined"), 1);
+
+    dut.set("soft_reset", 1);
+    dut.eval();
+    assert_eq!(dut.get("combined"), 1);
+    dut.step();
+    assert_eq!(dut.get("external"), 1);
+    assert_eq!(dut.get("combined"), 0);
+
+    dut.set("soft_reset", 0);
+    dut.set("rst_n", 0);
+    dut.eval();
+    assert_eq!(dut.get("external"), 1);
+    dut.step();
+    assert_eq!(dut.get("external"), 0);
+    assert_eq!(dut.get("combined"), 0);
+}

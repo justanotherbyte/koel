@@ -148,3 +148,21 @@ fn modules_inline_when_called() {
     });
     assert_eq!(port_names(&c), ["a", "o"]);
 }
+
+#[koel::module]
+fn delay<D: Domain>(clk: Clock<D>, rst: Reset<D>, d: Signal<1, D>) -> Signal<1, D> {
+    let reset: Signal<1, D> = rst;
+    reg(&RegSpec::new(clk).reset(reset), d)
+}
+
+#[test]
+fn signal_and_reset_ports_emit_identical_verilog() {
+    let c = Circuit::build("delay", || {
+        let clk: Clock = input("clk");
+        let rst: Signal = input("rst");
+        output("out", delay(clk, rst, input("d")));
+    });
+    let verilog = koel::hdl::verilog::emit(&c);
+    assert_eq!(verilog, koel::hdl::verilog::emit(&delay::circuit::<Eth>()));
+    assert!(verilog.contains("always @(posedge clk) begin\n    if (rst)"));
+}
