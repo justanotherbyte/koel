@@ -17,7 +17,7 @@ use syn::{
 /// Generates a braced `struct <fn_name> {}` (type namespace only, so it
 /// coexists with the fn) whose `circuit()` returns a `koel::Circuit`.
 /// Parameters become input ports. A single `Signal` return becomes port `out`.
-/// A `#[derive(Bundle)]` struct return gives one port per field, named after
+/// A `#[derive(Interface)]` struct return gives one port per field, named after
 /// the field (nested structs give `outer_inner`).
 /// A tuple return takes port names from a tail like `(sum, carry)` of plain
 /// names (every `return` must agree); anything else is a compile error unless
@@ -150,7 +150,7 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
                 ::koel::Circuit::build(#fname_str, || {
                     #(#inputs)*
                     #bind
-                    #(::koel::__private::OutputPorts::output_ports(#outs, #names);)*
+                    #(::koel::Interface::output_ports(#outs, #names);)*
                 })
             }
         }
@@ -334,9 +334,6 @@ impl VisitMut for NameLets {
 /// Generates `impl<__KoelD> Bundle<__KoelD> for S where Field: Bundle<__KoelD>, ...`,
 /// so `reg`, `reg_fb` and `mux` work on the whole struct and reject a struct
 /// whose fields sit in a different domain than the clock or select.
-///
-/// The struct can also be a module output, one port per field. That works even
-/// when fields sit in different domains.
 #[proc_macro_derive(Bundle)]
 pub fn derive_bundle(item: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(item as syn::DeriveInput);
@@ -370,9 +367,7 @@ fn derive_bundle_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> {
     }
     let members: Vec<syn::Member> = data.fields.members().collect();
     let tys = data.fields.iter().map(|f| &f.ty);
-    let ports = output_ports_impl(input, data);
     Ok(quote! {
-        #ports
 
         impl #impl_g ::koel::Bundle<__KoelD> for #name #ty_g #where_clause {
             fn from_leaves(leaf: &mut dyn FnMut(usize) -> ::koel::ir::Raw) -> Self {
@@ -385,9 +380,25 @@ fn derive_bundle_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> {
     })
 }
 
-/// `OutputPorts` for a derived bundle: one port per field, named `prefix_field`.
-/// No domain bound, so a struct whose fields sit in different domains can still be a module output.
-fn output_ports_impl(input: &syn::DeriveInput, data: &syn::DataStruct) -> TokenStream2 {
+/// `#[derive(Interface)]` on a struct of signals (or nested interfaces).
+///
+/// A module returning it gets one output port per field, named `prefix_field`.
+/// No domain bound, so the fields may sit in different domains.
+#[proc_macro_derive(Interface)]
+pub fn derive_interface(item: TokenStream) -> TokenStream {
+    let input = syn::parse_macro_input!(item as syn::DeriveInput);
+    derive_interface_impl(&input)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+fn derive_interface_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> {
+    let syn::Data::Struct(data) = &input.data else {
+        return Err(Error::new_spanned(
+            input,
+            "koel: `Interface` can only be derived for structs",
+        ));
+    };
     let name = &input.ident;
     let (impl_g, ty_g, _) = input.generics.split_for_impl();
     let mut where_clause = input
@@ -400,7 +411,7 @@ fn output_ports_impl(input: &syn::DeriveInput, data: &syn::DataStruct) -> TokenS
         // `for<'a>` keeps a bound on a concrete field type from being a hard error here.
         where_clause
             .predicates
-            .push(parse_quote!(for<'__koel> #ty: ::koel::__private::OutputPorts));
+            .push(parse_quote!(for<'__koel> #ty: ::koel::Interface));
     }
     let calls = data.fields.members().map(|m| {
         let port = match &m {
@@ -417,15 +428,15 @@ fn output_ports_impl(input: &syn::DeriveInput, data: &syn::DataStruct) -> TokenS
                 ))
             }
         };
-        quote!(::koel::__private::OutputPorts::output_ports(self.#m, ::core::option::Option::Some(&#port));)
+        quote!(::koel::Interface::output_ports(self.#m, ::core::option::Option::Some(&#port));)
     });
-    quote! {
-        impl #impl_g ::koel::__private::OutputPorts for #name #ty_g #where_clause {
+    Ok(quote! {
+        impl #impl_g ::koel::Interface for #name #ty_g #where_clause {
             fn output_ports(self, prefix: ::core::option::Option<&str>) {
                 #(#calls)*
             }
         }
-    }
+    })
 }
 
 /// `#[derive(Domain)]` on a unit struct marks it as a clock domain.

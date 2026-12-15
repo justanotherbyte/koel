@@ -200,7 +200,7 @@ pub struct StructOutputNeedsDerive;
 /// #[derive(Domain)]
 /// struct Eth;
 ///
-/// #[derive(Bundle)]
+/// #[derive(Interface)]
 /// struct Mixed {
 ///     fast: Signal<1, Eth>,
 ///     slow: Signal<1>,
@@ -213,4 +213,4 @@ pub struct StructOutputNeedsDerive;
 ///     });
 /// }
 /// ```
-pub struct MixedDomainStructNotRegistered;
+pub struct InterfaceNotRegistered;

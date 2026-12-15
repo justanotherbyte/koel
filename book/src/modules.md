@@ -21,7 +21,7 @@ The return value becomes the outputs:
 |---|---|
 | `Signal<W>` | `out` |
 | Tuple ending in `(sum, carry)` | `sum`, `carry` |
-| `#[derive(Bundle)]` struct | one per field |
+| `#[derive(Interface)]` struct | one per field |
 
 A tuple output needs a name. If an element is an expression, or the function doesn't end in a tuple, the macro rejects it:
 
@@ -45,10 +45,10 @@ fn split(x: Signal<8>) -> (Signal<4>, Signal<4>) {
 
 ## Struct outputs
 
-Return a `#[derive(Bundle)]` struct to give each field its own port:
+Return a `#[derive(Interface)]` struct to give each field its own port:
 
 ```rust
-#[derive(Bundle)]
+#[derive(Interface)]
 struct Pins<D = Sys> {
     tx: Signal<1, D>,
     led: Signal<1, D>,
@@ -67,14 +67,14 @@ A nested struct field gives `outer_inner`. A struct inside a tuple, or named wit
 The fields can be in different domains. Name each one's domain on the field:
 
 ```rust
-#[derive(Bundle)]
+#[derive(Interface)]
 struct Out {
     eth_led: Signal<1, Eth>,
     sys_led: Signal<1, Sys>,
 }
 ```
 
-Such a struct works as an output, but `reg` and `mux` reject it because those need one domain.
+An interface is a set of separate wires, not one value, so `reg` and `mux` reject it. For a struct that registers or muxes as one value in one domain, use `#[derive(Bundle)]`. A struct can derive both.
 
 ## Generic modules
 

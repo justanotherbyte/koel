@@ -167,13 +167,13 @@ fn signal_and_reset_ports_emit_identical_verilog() {
     assert!(verilog.contains("always @(posedge clk) begin\n    if (rst)"));
 }
 
-#[derive(Bundle)]
+#[derive(Interface)]
 struct Pins<D = Sys> {
     lo: Signal<1, D>,
     hi: Signal<1, D>,
 }
 
-#[derive(Bundle)]
+#[derive(Interface)]
 struct Bus<D = Sys> {
     pins: Pins<D>,
     r#type: Signal<2, D>,
@@ -240,8 +240,8 @@ fn struct_generic<D: Domain>(a: Signal<2, D>) -> Pins<D> {
     }
 }
 
-/// Fields in different domains: an output struct, not a single-domain bundle.
-#[derive(Bundle)]
+/// Fields in different domains.
+#[derive(Interface)]
 struct Mixed {
     fast: Signal<1, Eth>,
     slow: Signal<1>,
@@ -257,7 +257,7 @@ fn struct_mixed(f: Signal<1, Eth>, s: Signal<1>, p: Signal<1, Async>) -> Mixed {
     }
 }
 
-#[derive(Bundle)]
+#[derive(Interface)]
 struct Pair(Signal<1>, Signal<1>);
 
 #[koel::module]
@@ -286,6 +286,23 @@ fn struct_domains_and_tuple_structs() {
 fn struct_port_clash_rejected() {
     Circuit::build("t", || {
         let lo: Signal<1> = input("lo");
-        koel::__private::OutputPorts::output_ports(Pins { lo, hi: lo }, None);
+        koel::Interface::output_ports(Pins { lo, hi: lo }, None);
     });
+}
+
+/// One value in one domain for `reg`, and separate ports at the boundary.
+#[derive(Bundle, Interface)]
+struct Both<D = Sys> {
+    x: Signal<1, D>,
+    y: Signal<1, D>,
+}
+
+#[koel::module]
+fn struct_both(clk: Clock, a: Signal<1>) -> Both {
+    reg(&RegSpec::new(clk), Both { x: a, y: !a })
+}
+
+#[test]
+fn struct_can_be_bundle_and_interface() {
+    assert_eq!(port_names(&struct_both::circuit()), ["clk", "a", "x", "y"]);
 }
