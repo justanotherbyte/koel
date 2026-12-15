@@ -7,6 +7,8 @@ use crate::signal::{Signal, output};
 /// Unlike a [`Bundle`](crate::Bundle), the fields are separate wires, not one
 /// value: each may sit in its own domain, and `reg` and `mux` do not accept it.
 /// A module that returns an interface gets one output port per field.
+/// A module parameter `bus` of this type gets one input port per field, named
+/// `bus_field` (the derive also implements [`Port`](crate::Port)).
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be a module output",
     note = "return a `Signal`, a tuple of them, or a struct with `#[derive(Interface)]`"

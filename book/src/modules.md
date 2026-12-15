@@ -76,6 +76,17 @@ struct Out {
 
 An interface is a set of separate wires, not one value, so `reg` and `mux` reject it. For a struct that registers or muxes as one value in one domain, use `#[derive(Bundle)]`. A struct can derive both.
 
+An interface also works as a parameter. Each field becomes an input port named `param_field`:
+
+```rust
+#[koel::module]
+fn echo(bus: Pins) -> Pins {
+    bus
+}
+```
+
+This gives inputs `bus_tx` and `bus_led`, and outputs `tx` and `led`. An input interface may hold a `Clock` field. An output one may not, the same as `output()`.
+
 ## Generic modules
 
 A module can be generic over domains and const parameters. The generics move to `circuit`:

@@ -306,3 +306,61 @@ fn struct_both(clk: Clock, a: Signal<1>) -> Both {
 fn struct_can_be_bundle_and_interface() {
     assert_eq!(port_names(&struct_both::circuit()), ["clk", "a", "x", "y"]);
 }
+
+#[koel::module]
+fn struct_in(bus: Bus, k: Signal<1>) -> Pins {
+    Pins {
+        lo: bus.pins.lo ^ k,
+        hi: bus.pins.hi & bus.r#type.bit(0),
+    }
+}
+
+#[test]
+fn interface_params_become_input_ports() {
+    let c = struct_in::circuit();
+    assert_eq!(
+        port_names(&c),
+        ["bus_pins_lo", "bus_pins_hi", "bus_type", "k", "lo", "hi"]
+    );
+    let mut d = Dut::<Icarus>::open(&c).unwrap();
+    d.set("bus_pins_lo", 1);
+    d.set("bus_pins_hi", 1);
+    d.set("bus_type", 0b01);
+    d.set("k", 1);
+    d.eval();
+    assert_eq!(d.get("lo"), 0);
+    assert_eq!(d.get("hi"), 1);
+}
+
+/// An input-only interface: a `Clock` field can be an input but not an output.
+#[derive(Interface)]
+struct ClkIn {
+    clk: Clock,
+    d: Signal<1>,
+    pin: Signal<1, Async>,
+}
+
+#[koel::module]
+fn struct_clk_in(sys: ClkIn) -> (Signal<1>, Signal<1, Async>) {
+    let q = reg(&RegSpec::new(sys.clk), sys.d);
+    let pin = sys.pin;
+    (q, pin)
+}
+
+#[test]
+fn interface_input_can_hold_clock_and_async() {
+    assert_eq!(
+        port_names(&struct_clk_in::circuit()),
+        ["sys_clk", "sys_d", "sys_pin", "q", "pin"]
+    );
+}
+
+#[koel::module]
+fn pair_in(p: Pair) -> Signal<1> {
+    p.0 ^ p.1
+}
+
+#[test]
+fn tuple_struct_params_use_index_names() {
+    assert_eq!(port_names(&pair_in::circuit()), ["p_0", "p_1", "out"]);
+}
