@@ -112,4 +112,19 @@ let capped = mux(count.lt(10), count, 10);
 let code: Signal<8> = mux(valid, 1, 0);
 ```
 
-Nest muxes for more than two choices. The [traffic light](examples/fsm.md) example does this for its next-state logic.
+## Select
+
+For more than two choices, `select!` maps each value of an index signal to an output:
+
+```rust
+let y: Signal<8> = select!(op {
+    0b00 => a + b,
+    0b01 => a - b,
+    0b10 => a & b,
+    _ => 0,
+});
+```
+
+Keys are integer constants. The `_` arm covers every key not listed. Without it, elaboration panics unless the arms cover every value of `op`. A key listed twice, or a key that doesn't fit in `op`, fails `cargo build`. `cargo check` doesn't evaluate these assertions, so it misses both.
+
+`select!` builds a tree of 2:1 muxes, one level per bit of `op`. Arms can be bundles. The [traffic light](examples/fsm.md) example uses `select!` for its next-state logic.

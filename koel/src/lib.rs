@@ -49,6 +49,7 @@ pub mod ir;
 mod compile_fail;
 mod mem;
 mod reg;
+mod select;
 mod signal;
 pub mod sim;
 
@@ -57,9 +58,10 @@ pub use bundle::{Bundle, Operand, Stream, mux};
 pub use circuit::Circuit;
 pub use domain::{Async, Domain, Sys, assume_domain, sync2};
 pub use interface::Interface;
-pub use koel_macros::{Bundle, Domain, Interface, module, test};
+pub use koel_macros::{Bundle, Domain, Interface, module, select, test};
 pub use mem::{Mem, MemReader};
 pub use reg::{Clock, Reg, RegSpec, Reset, Wire, reg, reg_fb};
+pub use select::{Select, select};
 pub use signal::{ConstantError, Port, Signal, constant, input, output};
 pub use sim::{Dut, Icarus, Logic, Verilator};
 
@@ -92,13 +94,14 @@ pub mod __private {
 
 
     pub use crate::interface::port_name;
+    pub use crate::select::assert_unique_keys;
 }
 
 pub mod prelude {
     pub use crate::{
         Async, Bits, Bundle, Circuit, Clock, Domain, Dut, Icarus, Interface, Logic, Mem, MemReader, Port, Reg,
         RegSpec, Reset, Signal, Stream, Sys, Verilator, Wire, constant, input, mux, output, reg,
-        reg_fb, sync2,
+        reg_fb, select, sync2,
     };
 }
 

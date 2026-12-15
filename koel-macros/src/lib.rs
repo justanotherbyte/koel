@@ -1,6 +1,7 @@
 //! Proc macros for koel. Use them through the `koel` crate.
 
 mod comparisons;
+mod select;
 
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
@@ -461,6 +462,16 @@ fn derive_interface_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> 
             }
         }
     })
+}
+
+/// `select!(sel { key => value, ..., _ => default })` picks a value by the index signal `sel`.
+///
+/// Builds a tree of 2:1 muxes, one level per bit of `sel`. Keys are integer
+/// constants. A duplicate key or a key wider than `sel` fails the build. Without
+/// `_ => default`, elaboration panics unless the arms cover every value of `sel`.
+#[proc_macro]
+pub fn select(item: TokenStream) -> TokenStream {
+    select::expand(syn::parse_macro_input!(item as select::Select)).into()
 }
 
 /// `#[derive(Domain)]` on a unit struct marks it as a clock domain.

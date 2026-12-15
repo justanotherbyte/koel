@@ -231,3 +231,31 @@ pub struct InterfaceNotRegistered;
 /// fn main() {}
 /// ```
 pub struct ClockInterfaceNotOutput;
+
+/// ```compile_fail,E0080
+/// use koel::prelude::*;
+///
+/// #[koel::module]
+/// fn pick(op: Signal<2>, a: Signal<8>) -> Signal<8> {
+///     select!(op { 0 => a, 1 => a + 1, 1 => a + 2, _ => 0 })
+/// }
+///
+/// fn main() {
+///     pick::circuit();
+/// }
+/// ```
+pub struct SelectDuplicateKey;
+
+/// ```compile_fail,E0080
+/// use koel::prelude::*;
+///
+/// #[koel::module]
+/// fn pick(op: Signal<2>, a: Signal<8>) -> Signal<8> {
+///     select!(op { 0 => a, 4 => a + 1, _ => 0 })
+/// }
+///
+/// fn main() {
+///     pick::circuit();
+/// }
+/// ```
+pub struct SelectKeyTooWide;
