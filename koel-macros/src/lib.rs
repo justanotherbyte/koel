@@ -16,7 +16,9 @@ use syn::{
 ///
 /// Generates a braced `struct <fn_name> {}` (type namespace only, so it
 /// coexists with the fn) whose `circuit()` returns a `koel::Circuit`.
-/// Parameters become input ports. A single return value becomes port `out`.
+/// Parameters become input ports. A single `Signal` return becomes port `out`.
+/// A `#[derive(Bundle)]` struct return gives one port per field, named after
+/// the field (nested structs give `outer_inner`).
 /// A tuple return takes port names from a tail like `(sum, carry)` of plain
 /// names (every `return` must agree); anything else is a compile error unless
 /// `#[koel::module(outputs(a, b))]` names the ports. Generic parameters move
@@ -100,10 +102,18 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
                 ),
             ));
         }
-        Some(names) => names,
-        None if tuple_len.is_none() => vec!["out".to_string()],
-        None => tail_names(f, n_out)?,
+        Some(names) => names.into_iter().map(Some).collect(),
+        // A bare return: a signal is `out`, a struct's fields keep their own names.
+        None if tuple_len.is_none() => vec![None],
+        None => tail_names(f, n_out)?.into_iter().map(Some).collect(),
     };
+    let names: Vec<TokenStream2> = names
+        .iter()
+        .map(|n| match n {
+            Some(s) => quote!(::core::option::Option::Some(#s)),
+            None => quote!(::core::option::Option::None),
+        })
+        .collect();
 
     comparisons::Comparisons.visit_block_mut(&mut f.block);
     NameLets.visit_block_mut(&mut f.block);
@@ -140,7 +150,7 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
                 ::koel::Circuit::build(#fname_str, || {
                     #(#inputs)*
                     #bind
-                    #(::koel::output(#names, #outs);)*
+                    #(::koel::__private::OutputPorts::output_ports(#outs, #names);)*
                 })
             }
         }
@@ -324,6 +334,9 @@ impl VisitMut for NameLets {
 /// Generates `impl<__KoelD> Bundle<__KoelD> for S where Field: Bundle<__KoelD>, ...`,
 /// so `reg`, `reg_fb` and `mux` work on the whole struct and reject a struct
 /// whose fields sit in a different domain than the clock or select.
+///
+/// The struct can also be a module output, one port per field. That works even
+/// when fields sit in different domains.
 #[proc_macro_derive(Bundle)]
 pub fn derive_bundle(item: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(item as syn::DeriveInput);
@@ -357,7 +370,10 @@ fn derive_bundle_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> {
     }
     let members: Vec<syn::Member> = data.fields.members().collect();
     let tys = data.fields.iter().map(|f| &f.ty);
+    let ports = output_ports_impl(input, data);
     Ok(quote! {
+        #ports
+
         impl #impl_g ::koel::Bundle<__KoelD> for #name #ty_g #where_clause {
             fn from_leaves(leaf: &mut dyn FnMut(usize) -> ::koel::ir::Raw) -> Self {
                 Self { #(#members: <#tys as ::koel::Bundle<__KoelD>>::from_leaves(leaf),)* }
@@ -367,6 +383,49 @@ fn derive_bundle_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> {
             }
         }
     })
+}
+
+/// `OutputPorts` for a derived bundle: one port per field, named `prefix_field`.
+/// No domain bound, so a struct whose fields sit in different domains can still be a module output.
+fn output_ports_impl(input: &syn::DeriveInput, data: &syn::DataStruct) -> TokenStream2 {
+    let name = &input.ident;
+    let (impl_g, ty_g, _) = input.generics.split_for_impl();
+    let mut where_clause = input
+        .generics
+        .where_clause
+        .clone()
+        .unwrap_or_else(|| parse_quote!(where));
+    for f in &data.fields {
+        let ty = &f.ty;
+        // `for<'a>` keeps a bound on a concrete field type from being a hard error here.
+        where_clause
+            .predicates
+            .push(parse_quote!(for<'__koel> #ty: ::koel::__private::OutputPorts));
+    }
+    let calls = data.fields.members().map(|m| {
+        let port = match &m {
+            syn::Member::Named(i) => {
+                let s = i.unraw().to_string();
+                quote!(::koel::__private::port_name(prefix, #s))
+            }
+            // Tuple fields get `out_0`, `out_1`, ... so the port name is a valid identifier.
+            syn::Member::Unnamed(i) => {
+                let s = i.index.to_string();
+                quote!(::koel::__private::port_name(
+                    ::core::option::Option::Some(prefix.unwrap_or("out")),
+                    #s
+                ))
+            }
+        };
+        quote!(::koel::__private::OutputPorts::output_ports(self.#m, ::core::option::Option::Some(&#port));)
+    });
+    quote! {
+        impl #impl_g ::koel::__private::OutputPorts for #name #ty_g #where_clause {
+            fn output_ports(self, prefix: ::core::option::Option<&str>) {
+                #(#calls)*
+            }
+        }
+    }
 }
 
 /// `#[derive(Domain)]` on a unit struct marks it as a clock domain.

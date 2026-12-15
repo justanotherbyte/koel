@@ -177,3 +177,40 @@ pub struct StreamUsedTwice;
 /// }
 /// ```
 pub struct StreamWrongDomain;
+
+/// ```compile_fail,E0277
+/// use koel::prelude::*;
+///
+/// struct Pins {
+///     lo: Signal<1>,
+/// }
+///
+/// #[koel::module]
+/// fn top(a: Signal<1>) -> Pins {
+///     Pins { lo: a }
+/// }
+///
+/// fn main() {}
+/// ```
+pub struct StructOutputNeedsDerive;
+
+/// ```compile_fail,E0277
+/// use koel::prelude::*;
+///
+/// #[derive(Domain)]
+/// struct Eth;
+///
+/// #[derive(Bundle)]
+/// struct Mixed {
+///     fast: Signal<1, Eth>,
+///     slow: Signal<1>,
+/// }
+///
+/// fn main() {
+///     Circuit::build("t", || {
+///         let sys: RegSpec<Sys> = RegSpec::new(input("clk"));
+///         let _s = reg_fb(&sys, |s: Mixed| s);
+///     });
+/// }
+/// ```
+pub struct MixedDomainStructNotRegistered;

@@ -166,3 +166,126 @@ fn signal_and_reset_ports_emit_identical_verilog() {
     assert_eq!(verilog, koel::hdl::verilog::emit(&delay::circuit::<Eth>()));
     assert!(verilog.contains("always @(posedge clk) begin\n    if (rst)"));
 }
+
+#[derive(Bundle)]
+struct Pins<D = Sys> {
+    lo: Signal<1, D>,
+    hi: Signal<1, D>,
+}
+
+#[derive(Bundle)]
+struct Bus<D = Sys> {
+    pins: Pins<D>,
+    r#type: Signal<2, D>,
+}
+
+#[koel::module]
+fn struct_out(a: Signal<2>) -> Bus {
+    Bus {
+        pins: Pins {
+            lo: a.bit(0),
+            hi: a.bit(1),
+        },
+        r#type: !a,
+    }
+}
+
+#[test]
+fn struct_fields_become_ports() {
+    let c = struct_out::circuit();
+    assert_eq!(port_names(&c), ["a", "pins_lo", "pins_hi", "type"]);
+    let mut d = Dut::<Icarus>::open(&c).unwrap();
+    d.set("a", 0b10);
+    d.eval();
+    assert_eq!(d.get("pins_lo"), 0);
+    assert_eq!(d.get("pins_hi"), 1);
+    assert_eq!(d.get("type"), 0b01);
+}
+
+#[koel::module]
+fn struct_in_tuple(a: Signal<2>) -> (Pins, Signal<2>) {
+    let tx = Pins {
+        lo: a.bit(0),
+        hi: a.bit(1),
+    };
+    let echo = a;
+    (tx, echo)
+}
+
+#[koel::module(outputs(rx))]
+fn struct_named(a: Signal<2>) -> Pins {
+    Pins {
+        lo: a.bit(0),
+        hi: a.bit(1),
+    }
+}
+
+#[test]
+fn struct_ports_take_the_tuple_or_explicit_name_as_prefix() {
+    assert_eq!(
+        port_names(&struct_in_tuple::circuit()),
+        ["a", "tx_lo", "tx_hi", "echo"]
+    );
+    assert_eq!(
+        port_names(&struct_named::circuit()),
+        ["a", "rx_lo", "rx_hi"]
+    );
+}
+
+#[koel::module]
+fn struct_generic<D: Domain>(a: Signal<2, D>) -> Pins<D> {
+    Pins {
+        lo: a.bit(0),
+        hi: a.bit(1),
+    }
+}
+
+/// Fields in different domains: an output struct, not a single-domain bundle.
+#[derive(Bundle)]
+struct Mixed {
+    fast: Signal<1, Eth>,
+    slow: Signal<1>,
+    pin: Signal<1, Async>,
+}
+
+#[koel::module]
+fn struct_mixed(f: Signal<1, Eth>, s: Signal<1>, p: Signal<1, Async>) -> Mixed {
+    Mixed {
+        fast: f,
+        slow: s,
+        pin: p,
+    }
+}
+
+#[derive(Bundle)]
+struct Pair(Signal<1>, Signal<1>);
+
+#[koel::module]
+fn struct_tuple(a: Signal<1>) -> Pair {
+    Pair(a, !a)
+}
+
+#[test]
+fn struct_domains_and_tuple_structs() {
+    assert_eq!(
+        port_names(&struct_generic::circuit::<Eth>()),
+        ["a", "lo", "hi"]
+    );
+    assert_eq!(
+        port_names(&struct_mixed::circuit()),
+        ["f", "s", "p", "fast", "slow", "pin"]
+    );
+    assert_eq!(
+        port_names(&struct_tuple::circuit()),
+        ["a", "out_0", "out_1"]
+    );
+}
+
+#[test]
+#[should_panic(expected = "duplicate port name `lo`")]
+fn struct_port_clash_rejected() {
+    Circuit::build("t", || {
+        let lo: Signal<1> = input("lo");
+        koel::__private::OutputPorts::output_ports(Pins { lo, hi: lo }, None);
+    });
+}

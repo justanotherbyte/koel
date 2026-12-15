@@ -21,6 +21,7 @@ The return value becomes the outputs:
 |---|---|
 | `Signal<W>` | `out` |
 | Tuple ending in `(sum, carry)` | `sum`, `carry` |
+| `#[derive(Bundle)]` struct | one per field |
 
 A tuple output needs a name. If an element is an expression, or the function doesn't end in a tuple, the macro rejects it:
 
@@ -41,6 +42,39 @@ fn split(x: Signal<8>) -> (Signal<4>, Signal<4>) {
     (x.bits(3, 0), x.bits(7, 4))
 }
 ```
+
+## Struct outputs
+
+Return a `#[derive(Bundle)]` struct to give each field its own port:
+
+```rust
+#[derive(Bundle)]
+struct Pins<D = Sys> {
+    tx: Signal<1, D>,
+    led: Signal<1, D>,
+}
+
+#[koel::module]
+fn top(clk: Clock, rst: Reset) -> Pins {
+    // ...
+}
+```
+
+This gives ports `tx` and `led`. The `D = Sys` default lets `-> Pins` mean `Pins<Sys>`. A generic module writes `-> Pins<D>`.
+
+A nested struct field gives `outer_inner`. A struct inside a tuple, or named with `outputs(name)`, takes that name as a prefix. In a tail `(uart, ok)`, `uart: Pins` gives `uart_tx` and `uart_led`.
+
+The fields can be in different domains. Name each one's domain on the field:
+
+```rust
+#[derive(Bundle)]
+struct Out {
+    eth_led: Signal<1, Eth>,
+    sys_led: Signal<1, Sys>,
+}
+```
+
+Such a struct works as an output, but `reg` and `mux` reject it because those need one domain.
 
 ## Generic modules
 

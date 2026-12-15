@@ -87,6 +87,31 @@ pub mod __private {
             self.0
         }
     }
+
+    /// A module return value: a signal, or a `#[derive(Bundle)]` struct of them.
+    /// Each signal becomes one output port. Fields may sit in different domains.
+    #[diagnostic::on_unimplemented(
+        message = "`{Self}` cannot be a module output",
+        note = "return a `Signal`, a tuple of them, or a struct with `#[derive(Bundle)]`"
+    )]
+    pub trait OutputPorts {
+        /// `prefix` is the port name the caller gave, or `None` for a bare return.
+        fn output_ports(self, prefix: Option<&str>);
+    }
+
+    impl<const W: usize, D> OutputPorts for Signal<W, D> {
+        fn output_ports(self, prefix: Option<&str>) {
+            crate::output(prefix.unwrap_or("out"), self);
+        }
+    }
+
+    /// `prefix_field`, or `field` alone when there is no prefix.
+    pub fn port_name(prefix: Option<&str>, field: &str) -> String {
+        match prefix {
+            Some(p) => format!("{p}_{field}"),
+            None => field.to_owned(),
+        }
+    }
 }
 
 pub mod prelude {
