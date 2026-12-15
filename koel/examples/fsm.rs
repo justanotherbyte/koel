@@ -13,7 +13,12 @@ pub fn fsm(clk: Clock, rst: Reset, go: Signal<1>) -> (Signal<1>, Signal<1>, Sign
     let red = s == RED;
     let green = s == GREEN;
     let yellow = s == YELLOW;
-    let next = mux(red & go, GREEN, mux(green, YELLOW, mux(yellow, RED, s)));
+    let next = select!(s {
+        RED => mux(go, GREEN, s),
+        GREEN => YELLOW,
+        YELLOW => RED,
+        _ => s,
+    });
     state.assign(next);
     (red, yellow, green)
 }
