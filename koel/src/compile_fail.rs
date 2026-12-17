@@ -259,3 +259,42 @@ pub struct SelectDuplicateKey;
 /// }
 /// ```
 pub struct SelectKeyTooWide;
+
+/// ```compile_fail,E0080
+/// use koel::prelude::*;
+///
+/// #[derive(Enum)]
+/// enum State { A, B, C }
+///
+/// #[koel::module]
+/// fn is_a(s: Signal<1>) -> Signal<1> {
+///     s == State::A
+/// }
+///
+/// fn main() {
+///     is_a::circuit();
+/// }
+/// ```
+pub struct EnumTooWide;
+
+/// ```compile_fail,E0080
+/// use koel::prelude::*;
+///
+/// #[derive(Enum)]
+/// enum Bad { A = -1 }
+///
+/// fn main() {
+///     let _ = Bad::WIDTH;
+/// }
+/// ```
+pub struct EnumNegative;
+
+/// ```compile_fail
+/// use koel::prelude::*;
+///
+/// #[derive(Enum)]
+/// enum Cmd { Nop, Write(u8) }
+///
+/// fn main() {}
+/// ```
+pub struct EnumPayload;

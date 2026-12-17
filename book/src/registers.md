@@ -31,7 +31,7 @@ let count = reg_fb(&spec, |q: Signal<8>| q + 1);
 `Reg::new(&spec)` declares a register now and assigns it later, for when the next value depends on signals you have not built yet:
 
 ```rust
-let state = Reg::<2>::new(&spec).reset_to(RED);
+let state = Reg::<{ Light::WIDTH }>::new(&spec).reset_to(Light::Red);
 let s = state.q();
 // ... build `next` from `s` ...
 state.assign(next);

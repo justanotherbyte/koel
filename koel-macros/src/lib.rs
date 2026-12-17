@@ -464,6 +464,79 @@ fn derive_interface_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> 
     })
 }
 
+/// `#[derive(Enum)]` on an enum without payloads lets its variants be used as constants.
+///
+/// A variant works as a `mux` branch, a `select!` key or value, the right side
+/// of a comparison, and in `reset_to` and `Dut::set`. Its value is its Rust
+/// discriminant. Using one as a signal narrower than `WIDTH` fails the build.
+///
+/// Generates `Clone` and `Copy`, so don't derive them again, and `WIDTH`, the
+/// number of bits that holds every variant.
+#[proc_macro_derive(Enum)]
+pub fn derive_enum(item: TokenStream) -> TokenStream {
+    let input = syn::parse_macro_input!(item as syn::DeriveInput);
+    derive_enum_impl(&input)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+fn derive_enum_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> {
+    let syn::Data::Enum(data) = &input.data else {
+        return Err(Error::new_spanned(
+            input,
+            "koel: `Enum` can only be derived for enums",
+        ));
+    };
+    if data.variants.is_empty() {
+        return Err(Error::new_spanned(
+            input,
+            "koel: `Enum` needs at least one variant",
+        ));
+    }
+    if let Some(v) = data
+        .variants
+        .iter()
+        .find(|v| !matches!(v.fields, syn::Fields::Unit))
+    {
+        return Err(Error::new_spanned(
+            v,
+            "koel: `Enum` variants can't have payloads",
+        ));
+    }
+    let (name, vis) = (&input.ident, &input.vis);
+    let variants = data.variants.iter().map(|v| &v.ident);
+    let too_narrow = format!("koel: `{name}` doesn't fit in this signal's width");
+    Ok(quote! {
+        impl #name {
+            /// Bits needed to hold every variant.
+            #vis const WIDTH: usize =
+                ::koel::__private::enum_width(&[#(#name::#variants as i128),*]);
+        }
+
+        impl ::core::marker::Copy for #name {}
+        impl ::core::clone::Clone for #name {
+            fn clone(&self) -> Self {
+                *self
+            }
+        }
+
+        impl<const __KOEL_W: usize, __KoelD: ::koel::Domain>
+            ::koel::Operand<::koel::Signal<__KOEL_W, __KoelD>> for #name
+        {
+            fn into_operand(self) -> ::koel::Signal<__KOEL_W, __KoelD> {
+                const { ::core::assert!(#name::WIDTH <= __KOEL_W, #too_narrow) };
+                ::koel::Operand::into_operand(self as u64)
+            }
+        }
+
+        impl ::koel::IntoBits for #name {
+            fn into_bits(self) -> ::koel::Bits {
+                ::koel::IntoBits::into_bits(self as u64)
+            }
+        }
+    })
+}
+
 /// `select!(sel { key => value, ..., _ => default })` picks a value by the index signal `sel`.
 ///
 /// Builds a tree of 2:1 muxes, one level per bit of `sel`. Keys are integer
