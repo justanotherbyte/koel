@@ -31,7 +31,7 @@ enum Huge {
 }
 
 /// Gaps, and fewer bits than the 7-bit field it is compared with.
-#[derive(Enum)]
+#[derive(Debug, Enum)]
 enum Opcode {
     Load = 0x03,
     Op = 0x33,
@@ -72,16 +72,19 @@ fn variants_are_constants() {
     dut.set("rst", 1);
     dut.set("op", Opcode::Load);
     dut.step();
-    assert_eq!(dut.get("last"), 0x33, "reset value");
+    assert_eq!(dut.get("last"), Opcode::Op, "reset value");
+    assert_ne!(dut.get("last"), Opcode::Load);
     assert_eq!(dut.get("load"), 1);
     assert_eq!(dut.get("swapped"), 0x33);
     dut.set("rst", 0);
     dut.step();
-    assert_eq!(dut.get("last"), 0x03);
+    assert_eq!(dut.get("last"), Opcode::Load);
     dut.set("op", Opcode::Op);
     dut.eval();
     assert_eq!(dut.get("load"), 0);
     assert_eq!(dut.get("swapped"), 0x03);
+    let unknown = Logic::Unknown("0000x11".into());
+    assert!(unknown != Opcode::Load, "x never equals a variant");
     dut.set("op", 0x7f);
     dut.eval();
     assert_eq!(dut.get("swapped"), 0x7f);
