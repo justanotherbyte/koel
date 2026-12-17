@@ -9,6 +9,33 @@ fn counter(clk: Clock, rst: Reset, en: Signal<1>) -> Signal<8> {
 }
 
 #[koel::module]
+fn decade(clk: Clock, rst: Reset, en: Signal<1>) -> (Signal<8>, Signal<1>) {
+    let count = Reg::<8>::new(&RegSpec::new(clk).reset(rst))
+        .enable(en)
+        .reset_to(7);
+    let q = count.q();
+    let done = q == 9;
+    count.assign_fb(|q| mux(done, 0, q + 1));
+    (q, done)
+}
+
+#[koel::test(decade)]
+fn assign_fb_feeds_back_output(dut: &mut Dut<Icarus>) {
+    dut.set("rst", 1);
+    dut.set("en", 0);
+    dut.step();
+    dut.set("rst", 0);
+    dut.step();
+    assert_eq!(dut.get("q"), 7, "holds the reset value without en");
+    dut.set("en", 1);
+    for want in [8, 9, 0, 1] {
+        dut.step();
+        assert_eq!(dut.get("q"), want);
+        assert_eq!(dut.get("done"), u64::from(want == 9));
+    }
+}
+
+#[koel::module]
 fn add<const N: usize>(a: Signal<N>, b: Signal<N>) -> Signal<N> {
     a + b
 }
