@@ -169,6 +169,25 @@ impl<const W: usize, D: Domain> Reg<W, D> {
     pub fn assign(self, next: Signal<W, D>) {
         assign(self.0, next.0)
     }
+
+    /// Assign a next value computed from the register's own output.
+    ///
+    /// ```
+    /// use koel::prelude::*;
+    ///
+    /// #[koel::module]
+    /// fn counter(clk: Clock) -> Signal<8> {
+    ///     let count = Reg::<8>::new(&RegSpec::new(clk));
+    ///     let q = count.q();
+    ///     count.assign_fb(|q| q + 1);
+    ///     q
+    /// }
+    /// # counter::circuit();
+    /// ```
+    pub fn assign_fb(self, next: impl FnOnce(Signal<W, D>) -> Signal<W, D>) {
+        let q = self.q();
+        self.assign(next(q))
+    }
 }
 
 /// A wire declared now and assigned later.

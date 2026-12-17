@@ -37,7 +37,15 @@ let s = state.q();
 state.assign(next);
 ```
 
-A `Reg` dropped without `.assign` fails elaboration.
+`.assign_fb` passes the register's output to a closure, like `reg_fb`:
+
+```rust
+let count = Reg::<8>::new(&spec);
+let done = count.q() == 9;
+count.assign_fb(|q| mux(done, 0, q + 1));
+```
+
+A `Reg` dropped without `.assign` or `.assign_fb` fails elaboration.
 
 ## Enable and reset value
 
