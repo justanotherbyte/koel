@@ -159,6 +159,14 @@ let done = s == State::Done;
 
 Each variant has its Rust discriminant as its value, so `enum Opcode { Load = 0x03, Op = 0x33 }` sets the encoding. `WIDTH` is the number of bits that holds every variant. The derive also implements `Clone` and `Copy`, so deriving them again is a compile error. Variants can't have payloads.
 
+`State::next(s)` is the variant declared after the one in `s`. The last variant wraps around to the first, and so does any value that isn't a variant:
+
+```rust
+state.assign_fb(|s| mux(go, State::next(s), s));
+```
+
+It follows the order of declaration, not the discriminants.
+
 In a test, variants work with `Dut` too. `assert_eq!` also needs `#[derive(Debug)]` on the enum:
 
 ```rust

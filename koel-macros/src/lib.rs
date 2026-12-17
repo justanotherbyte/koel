@@ -472,7 +472,9 @@ fn derive_interface_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> 
 /// `dut.get("state") == State::Idle` compares a simulated value with a variant.
 ///
 /// Generates `Clone` and `Copy`, so don't derive them again, and `WIDTH`, the
-/// number of bits that holds every variant.
+/// number of bits that holds every variant. Also generates `next(s)`, the
+/// variant declared after the one in signal `s`. The last variant, and any value
+/// that isn't a variant, gives the first.
 #[proc_macro_derive(Enum)]
 pub fn derive_enum(item: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(item as syn::DeriveInput);
@@ -505,13 +507,26 @@ fn derive_enum_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> {
         ));
     }
     let (name, vis) = (&input.ident, &input.vis);
-    let variants = data.variants.iter().map(|v| &v.ident);
+    let variants: Vec<_> = data.variants.iter().map(|v| &v.ident).collect();
+    let first = variants[0];
+    let (from, to) = (&variants[..variants.len() - 1], &variants[1..]);
     let too_narrow = format!("koel: `{name}` doesn't fit in this signal's width");
     Ok(quote! {
         impl #name {
             /// Bits needed to hold every variant.
             #vis const WIDTH: usize =
                 ::koel::__private::enum_width(&[#(#name::#variants as i128),*]);
+
+            /// The variant declared after `s`. The last variant, and any value
+            /// that isn't a variant, gives the first.
+            #[allow(dead_code)]
+            #vis fn next<const __KOEL_W: usize, __KoelD: ::koel::Domain>(
+                s: ::koel::Signal<__KOEL_W, __KoelD>,
+            ) -> ::koel::Signal<__KOEL_W, __KoelD> {
+                ::koel::select(s)
+                    #(.on::<{ #name::#from as u64 }>(#name::#to))*
+                    .otherwise(#name::#first)
+            }
         }
 
         impl ::core::marker::Copy for #name {}
