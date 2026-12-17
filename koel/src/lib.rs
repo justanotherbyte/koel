@@ -41,12 +41,12 @@ mod bits;
 mod bundle;
 mod circuit;
 mod comparison;
-mod domain;
-mod interface;
-pub mod hdl;
-pub mod ir;
 #[cfg(doctest)]
 mod compile_fail;
+mod domain;
+pub mod hdl;
+mod interface;
+pub mod ir;
 mod mem;
 mod reg;
 mod select;
@@ -92,7 +92,6 @@ pub mod __private {
         }
     }
 
-
     /// Bits needed for the largest discriminant, at least 1. `derive(Enum)` calls this.
     pub const fn enum_width(values: &[i128]) -> usize {
         let (mut i, mut width) = (0, 1);
@@ -117,9 +116,9 @@ pub mod __private {
 
 pub mod prelude {
     pub use crate::{
-        Async, Bits, Bundle, Circuit, Clock, Domain, Dut, Enum, Icarus, Interface, Logic, Mem, MemReader, Port, Reg,
-        RegSpec, Reset, Signal, Stream, Sys, Verilator, Wire, constant, input, mux, output, reg,
-        reg_fb, select, sync2,
+        Async, Bits, Bundle, Circuit, Clock, Domain, Dut, Enum, Icarus, Interface, Logic, Mem,
+        MemReader, Port, Reg, RegSpec, Reset, Signal, Stream, Sys, Verilator, Wire, constant,
+        input, mux, output, reg, reg_fb, select, sync2,
     };
 }
 
