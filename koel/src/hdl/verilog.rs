@@ -2,6 +2,7 @@ use super::HDLTransformer;
 use crate::Circuit;
 use crate::ir::{NodeId, Op};
 use std::borrow::Cow;
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
@@ -196,6 +197,23 @@ impl Dialect {
                     n.inputs.iter().map(name).collect::<Vec<_>>().join(", ")
                 ),
                 Op::Select { hi, lo } => format!("{}[{hi}:{lo}]", a(0)),
+                Op::BitSelect => {
+                    let [w, iw] = [0, 1].map(|i| circuit.node(n.inputs[i]).width);
+                    // Verilator warns unless the index has exactly the bits `w` needs.
+                    let need = ((w - 1).checked_ilog2().unwrap_or(0) + 1) as usize;
+                    let index = match iw.cmp(&need) {
+                        Ordering::Less => format!("{{{}'d0, {}}}", need - iw, a(1)),
+                        Ordering::Equal => a(1).to_string(),
+                        Ordering::Greater => format!("{}[{}:0]", a(1), need - 1),
+                    };
+                    let bit = format!("{}[{index}]", a(0));
+                    // Verilog leaves an out-of-range select undefined.
+                    if crate::ir::mask(iw) >= w as u64 {
+                        format!("{} < {iw}'d{w} ? {bit} : 1'd0", a(1))
+                    } else {
+                        bit
+                    }
+                }
                 Op::Zext | Op::Sext => {
                     let iw = circuit.node(n.inputs[0]).width;
                     let pad = n.width - iw;

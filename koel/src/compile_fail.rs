@@ -19,6 +19,22 @@ pub struct AsyncWithoutSync;
 /// #[derive(Domain)]
 /// struct Slow;
 ///
+/// fn main() {
+///     Circuit::build("t", || {
+///         let x: Signal<8> = input("x");
+///         let idx: Signal<3, Slow> = input("idx");
+///         let _bad = x.bit(idx);
+///     });
+/// }
+/// ```
+pub struct BitIndexDomain;
+
+/// ```compile_fail,E0277
+/// use koel::prelude::*;
+///
+/// #[derive(Domain)]
+/// struct Slow;
+///
 /// #[koel::module]
 /// fn compare(a: Signal<8>, b: Signal<8, Slow>) -> Signal<1> {
 ///     a < b

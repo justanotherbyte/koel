@@ -96,6 +96,16 @@ Rust infers the target width from the annotation or from where the value is used
 koel: width mismatch in #1 (Select { hi: 3, lo: 0 }): input widths [4], output width 3
 ```
 
+`bit` also takes a signal of any width as its index, in the same clock domain:
+
+```rust
+let x: Signal<8> = input("x");
+let idx: Signal<3> = input("idx");
+let b = x.bit(idx);                 // x[idx]
+```
+
+A signal index past the top bit gives 0, like `x >> idx`. koel emits a range check only when the index is wide enough to go past the top. A 4-bit `idx` gives `idx < 4'd8 ? x[idx[2:0]] : 1'd0`. A constant index past the top panics during elaboration.
+
 ## Mux
 
 `mux(sel, a, b)` is `sel ? a : b`:

@@ -135,6 +135,84 @@ fn logical_shifts_preserve_width_and_domain_at_boundaries() {
     }
 }
 
+/// Signal indexes that are too narrow, exact and too wide, for several widths of `x`.
+fn bit_selects() -> Circuit {
+    Circuit::build("bit_selects", || {
+        let x: Signal<8> = input("x");
+        let i = input::<4, Sys, _>("i");
+        output("narrow", x.bit(i.bits::<2>(1, 0)));
+        output("exact", x.bit(i.bits::<3>(2, 0)));
+        output("over", x.bit(i));
+        output("five", x.bits::<5>(4, 0).bit(i.bits::<3>(2, 0)));
+        output("one", x.bit(0).bit(i.bit(0)));
+        output("one_over", x.bit(0).bit(i));
+    })
+}
+
+fn check_bit_selects<S: koel::sim::Simulator>() {
+    let mut dut = Dut::<S>::open(&bit_selects()).unwrap();
+    for x in 0..256u64 {
+        dut.set("x", x);
+        for i in 0..16 {
+            dut.set("i", i);
+            dut.eval();
+            for (name, expected) in [
+                ("narrow", x >> (i & 3)),
+                ("exact", x >> (i & 7)),
+                ("over", x >> i),
+                ("five", (x & 0x1f) >> (i & 7)),
+                ("one", (x & 1) >> (i & 1)),
+                ("one_over", (x & 1) >> i),
+            ] {
+                assert_eq!(dut.get(name), expected & 1, "{name}: x={x:#x} i={i}");
+            }
+        }
+    }
+}
+
+#[test]
+fn bit_by_signal_on_icarus() {
+    check_bit_selects::<Icarus>();
+}
+
+#[test]
+fn bit_by_signal_on_verilator() {
+    check_bit_selects::<Verilator>();
+}
+
+#[test]
+fn bit_by_signal_guards_only_indexes_that_can_overflow() {
+    let c = Circuit::build("t", || {
+        let x: Signal<8> = input("x");
+        let five: Signal<5> = input("five");
+        let i: Signal<3> = input("i");
+        output("constant", x.bit(3));
+        output("exact", x.bit(i));
+        output("narrow", x.bit(input::<2, _, _>("n")));
+        output("over", x.bit(input::<4, _, _>("o")));
+        output("uneven", five.bit(i));
+    });
+    let v = koel::hdl::verilog::emit(&c);
+    for needle in [
+        "= x[3:3];",
+        "= x[i];",
+        "= x[{1'd0, n}];",
+        "= o < 4'd8 ? x[o[2:0]] : 1'd0;",
+        "= i < 3'd5 ? five[i] : 1'd0;",
+    ] {
+        assert!(v.contains(needle), "missing `{needle}` in\n{v}");
+    }
+}
+
+#[test]
+#[should_panic(expected = "width mismatch in #1 (Select { hi: 8, lo: 8 })")]
+fn constant_bit_out_of_range_fails_elaboration() {
+    Circuit::build("t", || {
+        let x: Signal<8> = input("x");
+        output("out", x.bit(8));
+    });
+}
+
 #[test]
 fn register_enable_and_reset() {
     let c = Circuit::build("t", || {

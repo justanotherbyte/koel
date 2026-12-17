@@ -28,7 +28,10 @@ use crate::ir::{Op, Raw, try_with_builder, with_builder};
 /// ```
 ///
 /// The default port kind is data. Only data signals support logic operations.
-pub struct Signal<const W: usize = 1, D = Sys, K = Data>(pub(crate) Raw, PhantomData<fn() -> (D, K)>);
+pub struct Signal<const W: usize = 1, D = Sys, K = Data>(
+    pub(crate) Raw,
+    PhantomData<fn() -> (D, K)>,
+);
 
 #[doc(hidden)]
 pub enum Data {}
@@ -163,8 +166,24 @@ impl<const W: usize, D: Domain> Signal<W, D> {
         node(Op::Select { hi, lo }, &[self.0])
     }
 
-    pub fn bit(self, i: usize) -> Signal<1, D> {
-        self.bits(i, i)
+    /// Bit `i`, where `i` is a `usize` or a signal of any width in the same
+    /// clock domain.
+    ///
+    /// A `usize` panics at elaboration unless `i < W`. A signal index that
+    /// reaches `W` or more gives 0, like `self >> i`.
+    ///
+    /// ```
+    /// use koel::prelude::*;
+    /// let c = Circuit::build("pick", || {
+    ///     let x: Signal<8> = input("x");
+    ///     let idx: Signal<3> = input("idx");
+    ///     output("top", x.bit(7));
+    ///     output("y", x.bit(idx));
+    /// });
+    /// assert!(koel::hdl::verilog::emit(&c).contains("x[idx]"));
+    /// ```
+    pub fn bit(self, i: impl BitIndex<D>) -> Signal<1, D> {
+        i.bit_of(self)
     }
 
     /// `{self, lo}`: `self` becomes the high bits. `N` must equal `W + V`.
@@ -227,6 +246,28 @@ impl<const W: usize, D: Domain> Signal<W, D> {
     /// Copy of `self` with bit `i` replaced by `b`. See [`Signal::with_bits`].
     pub fn with_bit(self, i: usize, b: Signal<1, D>) -> Self {
         self.with_bits(i, b)
+    }
+}
+
+/// An index for [`Signal::bit`]: a constant `usize`, or a signal in domain `D`.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` cannot index a bit of a signal in clock domain `{D}`",
+    note = "the index must be a `usize` or a `Signal<_, {D}>`; cross domains with `sync2` first"
+)]
+pub trait BitIndex<D> {
+    /// Elaborate the bit of `x` at this index.
+    fn bit_of<const W: usize>(self, x: Signal<W, D>) -> Signal<1, D>;
+}
+
+impl<D: Domain> BitIndex<D> for usize {
+    fn bit_of<const W: usize>(self, x: Signal<W, D>) -> Signal<1, D> {
+        x.bits(self, self)
+    }
+}
+
+impl<const S: usize, D: Domain> BitIndex<D> for Signal<S, D> {
+    fn bit_of<const W: usize>(self, x: Signal<W, D>) -> Signal<1, D> {
+        node(Op::BitSelect, &[x.0, self.0])
     }
 }
 

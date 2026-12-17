@@ -134,7 +134,11 @@ fn testbench(index: &Index) -> String {
             ports.push(format!(".{}({reg})", s.hdl));
             let _ = writeln!(sets, "          {id}: {reg} = val;");
         }
-        let _ = writeln!(gets, "          {id}: $display(\"koel %h\", dut.{});", s.hdl);
+        let _ = writeln!(
+            gets,
+            "          {id}: $display(\"koel %h\", dut.{});",
+            s.hdl
+        );
     }
     let module = &index.module;
     let ports = ports.join(", ");

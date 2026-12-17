@@ -29,7 +29,9 @@ fn koel_vcd_writes_one_folder_per_test() {
         .status()
         .unwrap();
     assert!(status.success());
-    let path = dir.path().join("sim_build/sim_koel_vcd/waves/traced/dump.vcd");
+    let path = dir
+        .path()
+        .join("sim_build/sim_koel_vcd/waves/traced/dump.vcd");
     let vcd = std::fs::read_to_string(&path).unwrap();
     assert!(vcd.contains("$enddefinitions"), "{vcd}");
 }

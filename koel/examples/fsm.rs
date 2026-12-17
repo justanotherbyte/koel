@@ -29,9 +29,7 @@ pub fn fsm(clk: Clock, rst: Reset, go: Signal<1>) -> (Signal<1>, Signal<1>, Sign
 /// Walk red -> green -> yellow -> red.
 pub fn check() {
     let mut dut = Dut::<Icarus>::open(&fsm::circuit()).unwrap();
-    let light = |dut: &mut Dut<Icarus>| {
-        ["red", "yellow", "green"].map(|n| dut.get(n).to_u64())
-    };
+    let light = |dut: &mut Dut<Icarus>| ["red", "yellow", "green"].map(|n| dut.get(n).to_u64());
     dut.set("rst", 1);
     dut.step();
     dut.set("rst", 0);
