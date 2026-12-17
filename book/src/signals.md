@@ -90,6 +90,15 @@ let top: Signal<1> = a.bit(3);
 let both: Signal<12> = s.concat(a); // {s, a}: s is the high bits
 ```
 
+To join more than two signals, use `cat!`. It takes any number of signals in one clock domain, highest bits first. A `bits(hi, lo)` inside it needs no width of its own:
+
+```rust
+let next: Signal<8> = cat! { rx, buffer.bits(7, 1) };
+let frame: Signal<10> = cat! { stop, data, constant::<1, _>(0) };
+```
+
+An integer has no width, so wrap it in `constant` as above.
+
 Rust infers the target width from the annotation or from where the value is used. When `bits(hi, lo)` asks for a width that does not equal `hi - lo + 1`, elaboration panics:
 
 ```text

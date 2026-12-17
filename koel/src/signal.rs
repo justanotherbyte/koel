@@ -166,6 +166,14 @@ impl<const W: usize, D: Domain> Signal<W, D> {
         node(Op::Select { hi, lo }, &[self.0])
     }
 
+    /// `bits` with its width computed from `hi` and `lo`. `cat!` calls this.
+    #[doc(hidden)]
+    pub fn __koel_slice(self, hi: usize, lo: usize) -> Part<D> {
+        let width = hi.saturating_add(1).saturating_sub(lo);
+        let raw = with_builder(|b| b.push(Op::Select { hi, lo }, &[self.0], width));
+        Part(raw, PhantomData)
+    }
+
     /// Bit `i`, where `i` is a `usize` or a signal of any width in the same
     /// clock domain.
     ///
@@ -187,6 +195,7 @@ impl<const W: usize, D: Domain> Signal<W, D> {
     }
 
     /// `{self, lo}`: `self` becomes the high bits. `N` must equal `W + V`.
+    /// The [`cat!`](crate::cat!) macro joins any number of signals.
     pub fn concat<const V: usize, const N: usize>(self, lo: Signal<V, D>) -> Signal<N, D> {
         node(Op::Concat, &[self.0, lo.0])
     }
@@ -247,6 +256,22 @@ impl<const W: usize, D: Domain> Signal<W, D> {
     pub fn with_bit(self, i: usize, b: Signal<1, D>) -> Self {
         self.with_bits(i, b)
     }
+}
+
+/// One operand of `cat!`: a signal in domain `D` whose width isn't in its type.
+#[doc(hidden)]
+pub struct Part<D>(Raw, PhantomData<fn() -> D>);
+
+impl<D: Domain> Part<D> {
+    pub fn new<const W: usize>(s: Signal<W, D>) -> Self {
+        Part(s.0, PhantomData)
+    }
+}
+
+/// `parts[0]` becomes the high bits. `cat!` calls this.
+#[doc(hidden)]
+pub fn cat_parts<const N: usize, const P: usize, D: Domain>(parts: [Part<D>; P]) -> Signal<N, D> {
+    node(Op::Concat, &parts.map(|p| p.0))
 }
 
 /// An index for [`Signal::bit`]: a constant `usize`, or a signal in domain `D`.

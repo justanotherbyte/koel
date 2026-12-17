@@ -68,6 +68,22 @@ pub struct ComparisonIf;
 /// ```
 pub struct ComparisonWidth;
 
+/// ```compile_fail,E0308
+/// use koel::prelude::*;
+///
+/// #[derive(Domain)]
+/// struct Slow;
+///
+/// fn main() {
+///     Circuit::build("t", || {
+///         let a: Signal<4> = input("a");
+///         let b: Signal<4, Slow> = input("b");
+///         let _bad: Signal<8> = cat! { a, b };
+///     });
+/// }
+/// ```
+pub struct CatDomain;
+
 /// ```compile_fail,E0277
 /// use koel::prelude::*;
 ///

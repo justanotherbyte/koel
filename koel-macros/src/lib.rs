@@ -1,5 +1,6 @@
 //! Proc macros for koel. Use them through the `koel` crate.
 
+mod cat;
 mod comparisons;
 mod select;
 
@@ -573,6 +574,28 @@ fn derive_enum_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> {
 #[proc_macro]
 pub fn select(item: TokenStream) -> TokenStream {
     select::expand(syn::parse_macro_input!(item as select::Select)).into()
+}
+
+/// `cat! { a, b, c }` joins signals, highest bits first, like Verilog `{a, b, c}`.
+///
+/// All parts must be in one clock domain. A part written `x.bits(hi, lo)` needs no
+/// width annotation. The result's width comes from where it is used. Integers have
+/// no width, so write `constant::<1, _>(0)`.
+///
+/// ```ignore
+/// let shifted: Signal<8> = cat! { rx, buffer.bits(7, 1) };
+/// ```
+///
+/// # Panics
+///
+/// At elaboration, if the result's width isn't the sum of the parts' widths, or a
+/// `bits(hi, lo)` part is out of range.
+#[proc_macro]
+pub fn cat(item: TokenStream) -> TokenStream {
+    let parts = syn::parse_macro_input!(item with Punctuated::<Expr, Token![,]>::parse_terminated);
+    cat::expand(parts)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
 }
 
 /// `#[derive(Domain)]` on a unit struct marks it as a clock domain.
