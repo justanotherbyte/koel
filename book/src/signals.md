@@ -149,4 +149,12 @@ let done = s == State::Done;
 
 Each variant has its Rust discriminant as its value, so `enum Opcode { Load = 0x03, Op = 0x33 }` sets the encoding. `WIDTH` is the number of bits that holds every variant. The derive also implements `Clone` and `Copy`, so deriving them again is a compile error. Variants can't have payloads.
 
+In a test, variants work with `Dut` too. `assert_eq!` also needs `#[derive(Debug)]` on the enum:
+
+```rust
+dut.set("op", Opcode::Load);
+dut.step();
+assert_eq!(dut.get("last"), Opcode::Load);
+```
+
 Put the signal on the left of a comparison: `s == State::Done`. `s` is still a plain `Signal<2>`, so koel doesn't stop you from comparing it with a variant of another enum. Using a variant as a signal narrower than `WIDTH` fails `cargo build`, but not `cargo check`.

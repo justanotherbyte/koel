@@ -469,6 +469,7 @@ fn derive_interface_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> 
 /// A variant works as a `mux` branch, a `select!` key or value, the right side
 /// of a comparison, and in `reset_to` and `Dut::set`. Its value is its Rust
 /// discriminant. Using one as a signal narrower than `WIDTH` fails the build.
+/// `dut.get("state") == State::Idle` compares a simulated value with a variant.
 ///
 /// Generates `Clone` and `Copy`, so don't derive them again, and `WIDTH`, the
 /// number of bits that holds every variant.
@@ -532,6 +533,12 @@ fn derive_enum_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> {
         impl ::koel::IntoBits for #name {
             fn into_bits(self) -> ::koel::Bits {
                 ::koel::IntoBits::into_bits(self as u64)
+            }
+        }
+
+        impl ::core::cmp::PartialEq<#name> for ::koel::Logic {
+            fn eq(&self, other: &#name) -> bool {
+                *self == (*other as u64)
             }
         }
     })
