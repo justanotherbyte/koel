@@ -40,6 +40,8 @@ pub enum Op {
         hi: usize,
         lo: usize,
     },
+    /// inputs: `[value, index]`, yields bit `index` of `value`, or 0 past the top.
+    BitSelect,
     Zext,
     Sext,
     /// inputs: `[d]` once assigned. Synchronous, active-high reset.
@@ -135,6 +137,7 @@ pub(crate) fn check_node(id: NodeId, node: &Node, nodes: &[Node]) -> Result<(), 
         Op::Mux => iw[..] == [1, w, w],
         Op::Concat => !iw.is_empty() && iw.iter().sum::<usize>() == w,
         Op::Select { hi, lo } => iw.len() == 1 && lo <= hi && *hi < iw[0] && w == hi - lo + 1,
+        Op::BitSelect => iw.len() == 2 && w == 1,
         Op::Zext | Op::Sext => iw.len() == 1 && iw[0] <= w,
         Op::Reg {
             clock,

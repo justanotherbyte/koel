@@ -113,6 +113,53 @@ fn wide_concat_select_and_extend() {
     check(&c);
 }
 
+fn wide_bit_selects() -> Circuit {
+    Circuit::build("wide_bit", || {
+        let x: Signal<130> = input("x");
+        output("narrow", x.bit(input::<3, _, _>("n")));
+        output("exact", x.bit(input::<8, _, _>("i")));
+        output("wide", x.bit(input::<70, _, _>("w")));
+        output("one", x.bit(129).bit(input::<3, _, _>("o")));
+    })
+}
+
+#[test]
+fn wide_bit_by_signal_lints_clean() {
+    check(&wide_bit_selects());
+}
+
+fn check_wide_bit_selects<S: koel::sim::Simulator>() {
+    let mut dut = Dut::<S>::open(&wide_bit_selects()).unwrap();
+    // Bits 0, 5, 63, 64 and 129.
+    let set = [0, 5, 63, 64, 129];
+    dut.set("x", Bits::from_words(&[1 | 1 << 5 | 1 << 63, 1, 2]));
+    for i in 0..256u64 {
+        dut.set("n", i & 7);
+        dut.set("i", i);
+        dut.set("w", i);
+        dut.set("o", i & 7);
+        dut.eval();
+        assert_eq!(dut.get("narrow"), set.contains(&(i & 7)) as u64, "{i}");
+        assert_eq!(dut.get("exact"), set.contains(&i) as u64, "{i}");
+        assert_eq!(dut.get("wide"), set.contains(&i) as u64, "{i}");
+        assert_eq!(dut.get("one"), (i & 7 == 0) as u64, "{i}");
+    }
+    // The low bits of this index are 0, so dropping the high ones would read `x[0]`.
+    dut.set("w", Bits::from_words(&[0, 1]));
+    dut.eval();
+    assert_eq!(dut.get("wide"), 0);
+}
+
+#[test]
+fn wide_bit_by_signal_on_icarus() {
+    check_wide_bit_selects::<Icarus>();
+}
+
+#[test]
+fn wide_bit_by_signal_on_verilator() {
+    check_wide_bit_selects::<Verilator>();
+}
+
 #[test]
 fn wide_registers() {
     let c = Circuit::build("wide_regs", || {

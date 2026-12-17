@@ -62,7 +62,7 @@ pub use koel_macros::{Bundle, Domain, Enum, Interface, module, select, test};
 pub use mem::{Mem, MemReader};
 pub use reg::{Clock, Reg, RegSpec, Reset, Wire, reg, reg_fb};
 pub use select::{Select, select};
-pub use signal::{ConstantError, Port, Signal, constant, input, output};
+pub use signal::{BitIndex, ConstantError, Port, Signal, constant, input, output};
 pub use sim::{Dut, Icarus, Logic, Verilator};
 
 #[doc(hidden)]
