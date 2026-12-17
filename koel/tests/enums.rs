@@ -89,3 +89,64 @@ fn variants_are_constants() {
     dut.eval();
     assert_eq!(dut.get("swapped"), 0x7f);
 }
+
+/// Declared out of numeric order, with gaps.
+#[derive(Debug, Enum)]
+enum Step {
+    A = 5,
+    B = 1,
+    C = 6,
+}
+
+#[koel::module]
+fn steps(
+    clk: Clock,
+    rst: Reset,
+    go: Signal<1>,
+    raw: Signal<3>,
+    wide: Signal<7>,
+) -> (Signal<3>, Signal<3>, Signal<1>, Signal<7>) {
+    let state = Reg::<{ Step::WIDTH }>::new(&RegSpec::new(clk).reset(rst)).reset_to(Step::A);
+    let s = state.q();
+    state.assign_fb(|s| mux(go, Step::next(s), s));
+    let next = Step::next(raw);
+    let only = One::next(go);
+    let op = Opcode::next(wide);
+    (s, next, only, op)
+}
+
+#[test]
+fn next_follows_declaration_order() {
+    let mut dut = Dut::<Icarus>::open(&steps::circuit()).unwrap();
+    dut.set("rst", 1);
+    dut.step();
+    dut.set("rst", 0);
+    dut.set("go", 1);
+    for want in [Step::B, Step::C, Step::A, Step::B] {
+        dut.step();
+        assert_eq!(dut.get("s"), want);
+    }
+    assert_eq!(dut.get("only"), One::Only as u64);
+    dut.set("go", 0);
+    dut.step();
+    assert_eq!(dut.get("s"), Step::B, "holds without go");
+    for raw in 0..8u64 {
+        dut.set("raw", raw);
+        dut.eval();
+        let want = match raw {
+            5 => Step::B,
+            1 => Step::C,
+            _ => Step::A,
+        };
+        assert_eq!(dut.get("next"), want, "raw {raw}");
+    }
+    for (wide, want) in [
+        (0x03, Opcode::Op),
+        (0x33, Opcode::Load),
+        (0x43, Opcode::Load),
+    ] {
+        dut.set("wide", wide);
+        dut.eval();
+        assert_eq!(dut.get("op"), want, "wide {wide:#x}");
+    }
+}
