@@ -1,22 +1,25 @@
 //! Traffic light: red until `go`, then green for one cycle, yellow for one, back to red.
 use koel::prelude::*;
 
-pub const RED: u64 = 0;
-pub const GREEN: u64 = 1;
-pub const YELLOW: u64 = 2;
+#[derive(Enum)]
+enum Light {
+    Red,
+    Green,
+    Yellow,
+}
 
 #[koel::module]
 pub fn fsm(clk: Clock, rst: Reset, go: Signal<1>) -> (Signal<1>, Signal<1>, Signal<1>) {
     let spec = RegSpec::new(clk).reset(rst);
-    let state = Reg::<2>::new(&spec).reset_to(RED);
+    let state = Reg::<{ Light::WIDTH }>::new(&spec).reset_to(Light::Red);
     let s = state.q();
-    let red = s == RED;
-    let green = s == GREEN;
-    let yellow = s == YELLOW;
+    let red = s == Light::Red;
+    let green = s == Light::Green;
+    let yellow = s == Light::Yellow;
     let next = select!(s {
-        RED => mux(go, GREEN, s),
-        GREEN => YELLOW,
-        YELLOW => RED,
+        Light::Red => mux(go, Light::Green, s),
+        Light::Green => Light::Yellow,
+        Light::Yellow => Light::Red,
         _ => s,
     });
     state.assign(next);

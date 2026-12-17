@@ -128,3 +128,25 @@ let y: Signal<8> = select!(op {
 Keys are integer constants. The `_` arm covers every key not listed. Without it, elaboration panics unless the arms cover every value of `op`. A key listed twice, or a key that doesn't fit in `op`, fails `cargo build`. `cargo check` doesn't evaluate these assertions, so it misses both.
 
 `select!` builds a tree of 2:1 muxes, one level per bit of `op`. Arms can be bundles. The [traffic light](examples/fsm.md) example uses `select!` for its next-state logic.
+
+## Enums
+
+`#[derive(Enum)]` lets the variants of a Rust enum stand in for integer constants:
+
+```rust
+#[derive(Enum)]
+enum State { Idle, Busy, Done }
+
+let state = Reg::<{ State::WIDTH }>::new(&spec).reset_to(State::Idle);
+let s = state.q();
+state.assign(select!(s {
+    State::Idle => mux(go, State::Busy, s),
+    State::Busy => State::Done,
+    _ => State::Idle,
+}));
+let done = s == State::Done;
+```
+
+Each variant has its Rust discriminant as its value, so `enum Opcode { Load = 0x03, Op = 0x33 }` sets the encoding. `WIDTH` is the number of bits that holds every variant. The derive also implements `Clone` and `Copy`, so deriving them again is a compile error. Variants can't have payloads.
+
+Put the signal on the left of a comparison: `s == State::Done`. `s` is still a plain `Signal<2>`, so koel doesn't stop you from comparing it with a variant of another enum. Using a variant as a signal narrower than `WIDTH` fails `cargo build`, but not `cargo check`.

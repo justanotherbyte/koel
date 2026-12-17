@@ -58,7 +58,7 @@ pub use bundle::{Bundle, Operand, Stream, mux};
 pub use circuit::Circuit;
 pub use domain::{Async, Domain, Sys, assume_domain, sync2};
 pub use interface::Interface;
-pub use koel_macros::{Bundle, Domain, Interface, module, select, test};
+pub use koel_macros::{Bundle, Domain, Enum, Interface, module, select, test};
 pub use mem::{Mem, MemReader};
 pub use reg::{Clock, Reg, RegSpec, Reset, Wire, reg, reg_fb};
 pub use select::{Select, select};
@@ -93,13 +93,31 @@ pub mod __private {
     }
 
 
+    /// Bits needed for the largest discriminant, at least 1. `derive(Enum)` calls this.
+    pub const fn enum_width(values: &[i128]) -> usize {
+        let (mut i, mut width) = (0, 1);
+        while i < values.len() {
+            let v = values[i];
+            assert!(
+                v >= 0 && v <= u64::MAX as i128,
+                "koel: enum discriminants must be non-negative and fit in 64 bits"
+            );
+            let bits = (i128::BITS - v.leading_zeros()) as usize;
+            if bits > width {
+                width = bits;
+            }
+            i += 1;
+        }
+        width
+    }
+
     pub use crate::interface::port_name;
     pub use crate::select::assert_unique_keys;
 }
 
 pub mod prelude {
     pub use crate::{
-        Async, Bits, Bundle, Circuit, Clock, Domain, Dut, Icarus, Interface, Logic, Mem, MemReader, Port, Reg,
+        Async, Bits, Bundle, Circuit, Clock, Domain, Dut, Enum, Icarus, Interface, Logic, Mem, MemReader, Port, Reg,
         RegSpec, Reset, Signal, Stream, Sys, Verilator, Wire, constant, input, mux, output, reg,
         reg_fb, select, sync2,
     };
