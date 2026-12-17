@@ -167,6 +167,12 @@ state.assign_fb(|s| mux(go, State::next(s), s));
 
 It follows the order of declaration, not the discriminants.
 
+Both branches of a `mux` can be variants. Inside a `select!` arm or another `mux`, Rust takes the width from the other arms. Otherwise, give the result a signal type:
+
+```rust
+let next: Signal<{ State::WIDTH }> = mux(go, State::Busy, State::Idle);
+```
+
 In a test, variants work with `Dut` too. `assert_eq!` also needs `#[derive(Debug)]` on the enum:
 
 ```rust

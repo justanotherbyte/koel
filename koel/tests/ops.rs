@@ -292,6 +292,38 @@ fn with_bits_out_of_range_fails_elaboration() {
     });
 }
 
+/// `B: Bundle<D>` alone must be enough to call `mux`.
+fn pick<D: Domain, B: Bundle<D>>(sel: Signal<1, D>, a: B, b: B) -> B {
+    mux(sel, a, b)
+}
+
+#[test]
+fn mux_is_generic_over_bundles() {
+    #[derive(Bundle)]
+    struct Tagged<const W: usize, T>
+    where
+        T: Copy,
+    {
+        data: Signal<W>,
+        tag: T,
+    }
+    let c = Circuit::build("generic_mux", || {
+        let (sel, a, b) = (input("sel"), input::<8, _, _>("a"), input("b"));
+        let t = pick(sel, Tagged { data: a, tag: b }, Tagged { data: b, tag: a });
+        output("data", t.data);
+        output("tag", t.tag);
+    });
+    let mut dut = Dut::<Icarus>::open(&c).unwrap();
+    dut.set("a", 3);
+    dut.set("b", 5);
+    for (sel, data, tag) in [(1, 3, 5), (0, 5, 3)] {
+        dut.set("sel", sel);
+        dut.eval();
+        assert_eq!(dut.get("data"), data);
+        assert_eq!(dut.get("tag"), tag);
+    }
+}
+
 #[test]
 fn mux_infers_signal_branches_and_preserves_bundles() {
     #[derive(Bundle)]

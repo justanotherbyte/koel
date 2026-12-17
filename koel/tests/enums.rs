@@ -90,6 +90,33 @@ fn variants_are_constants() {
     assert_eq!(dut.get("swapped"), 0x7f);
 }
 
+/// Both branches are variants, so the width comes from the other arm or branch.
+#[koel::module]
+fn nested(sel: Signal<1>, s: Signal<7>) -> (Signal<7>, Signal<7>) {
+    let arm = select!(s {
+        Opcode::Load => mux(sel, Opcode::Op, Opcode::Load),
+        _ => s,
+    });
+    let inner = mux(sel, mux(s.bit(0), Opcode::Op, Opcode::Load), s);
+    (arm, inner)
+}
+
+#[test]
+fn mux_of_two_variants_infers_its_width() {
+    let mut dut = Dut::<Icarus>::open(&nested::circuit()).unwrap();
+    for (sel, s, arm, inner) in [
+        (0, 0x03, 0x03, 0x03),
+        (1, 0x03, 0x33, 0x33),
+        (1, 0x40, 0x40, 0x03),
+    ] {
+        dut.set("sel", sel);
+        dut.set("s", s);
+        dut.eval();
+        assert_eq!(dut.get("arm"), arm, "sel {sel} s {s:#x}");
+        assert_eq!(dut.get("inner"), inner, "sel {sel} s {s:#x}");
+    }
+}
+
 /// Declared out of numeric order, with gaps.
 #[derive(Debug, Enum)]
 enum Step {

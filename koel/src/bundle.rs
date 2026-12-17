@@ -10,7 +10,7 @@ use crate::signal::Signal;
     message = "`{Self}` is not a bundle of signals in clock domain `{D}`",
     note = "every field must be a `Signal<_, {D}>`; cross domains with `sync2` first"
 )]
-pub trait Bundle<D>: Sized {
+pub trait Bundle<D>: Operand<Self> + Sized {
     /// Build `Self` from one leaf per signal, in field order. `leaf` gets the width.
     #[doc(hidden)]
     fn from_leaves(leaf: &mut dyn FnMut(usize) -> Raw) -> Self;
@@ -34,26 +34,29 @@ pub(crate) fn leaves<D, B: Bundle<D>>(b: &B) -> Vec<Raw> {
     v
 }
 
-/// A matching signal or bundle, or an integer constant for a signal.
+/// A matching signal or bundle, or an integer or `#[derive(Enum)]` variant for a signal.
 /// Restrict conversions so one signal branch determines the type of a nested mux.
 #[diagnostic::on_unimplemented(
     message = "expected `{B}` or a compatible integer, found `{Self}`",
-    note = "signals must match in width and clock domain"
+    note = "signals must match in width and clock domain",
+    note = "a struct needs `#[derive(Bundle)]`, and an enum needs `#[derive(Enum)]`"
 )]
 pub trait Operand<B> {
     /// Elaborate this operand, panicking if an integer does not fit.
     fn into_operand(self) -> B;
 }
 
-impl<B> Operand<B> for B {
-    fn into_operand(self) -> B {
+// `derive(Bundle)` emits the same impl. A blanket `impl<B> Operand<B> for B` would also
+// cover enums, and then rustc can't infer the signal type of `mux(sel, State::A, State::B)`.
+impl<const W: usize, D> Operand<Signal<W, D>> for Signal<W, D> {
+    fn into_operand(self) -> Self {
         self
     }
 }
 
 /// `sel ? a : b`, field by field for a bundle.
-/// Either signal branch may be an integer. Give the result a signal type
-/// when both branches are integers.
+/// Either signal branch may be an integer or a `#[derive(Enum)]` variant. When both
+/// are, the width comes from where the result is used, or from a type on the result.
 pub fn mux<D: Domain, B: Bundle<D>>(
     sel: Signal<1, D>,
     a: impl Operand<B>,

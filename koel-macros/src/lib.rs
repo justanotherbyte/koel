@@ -339,7 +339,8 @@ impl VisitMut for NameLets {
 ///
 /// Generates `impl<__KoelD> Bundle<__KoelD> for S where Field: Bundle<__KoelD>, ...`,
 /// so `reg`, `reg_fb` and `mux` work on the whole struct and reject a struct
-/// whose fields sit in a different domain than the clock or select.
+/// whose fields sit in a different domain than the clock or select. Also generates
+/// `Operand<S> for S`, so the struct can be a `mux` branch or a `select!` value.
 #[proc_macro_derive(Bundle)]
 pub fn derive_bundle(item: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(item as syn::DeriveInput);
@@ -359,7 +360,7 @@ fn derive_bundle_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> {
     let mut generics = input.generics.clone();
     generics.params.push(parse_quote!(__KoelD));
     let (impl_g, _, _) = generics.split_for_impl();
-    let (_, ty_g, _) = input.generics.split_for_impl();
+    let (self_impl_g, ty_g, self_where) = input.generics.split_for_impl();
     let mut where_clause = input
         .generics
         .where_clause
@@ -374,6 +375,11 @@ fn derive_bundle_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> {
     let members: Vec<syn::Member> = data.fields.members().collect();
     let tys = data.fields.iter().map(|f| &f.ty);
     Ok(quote! {
+        impl #self_impl_g ::koel::Operand<#name #ty_g> for #name #ty_g #self_where {
+            fn into_operand(self) -> Self {
+                self
+            }
+        }
 
         impl #impl_g ::koel::Bundle<__KoelD> for #name #ty_g #where_clause {
             fn from_leaves(leaf: &mut dyn FnMut(usize) -> ::koel::ir::Raw) -> Self {
