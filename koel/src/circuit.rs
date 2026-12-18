@@ -61,11 +61,17 @@ fn check_widths(nodes: &[Node]) {
     }
 }
 
-/// Dead-code elimination: everything reachable from outputs, plus all input ports.
+/// Dead-code elimination: everything reachable from outputs, plus all input
+/// ports and extern instances, whose side effects koel can't see.
 fn live_nodes(nodes: &[Node]) -> Vec<bool> {
     let mut live = vec![false; nodes.len()];
     let mut stack: Vec<NodeId> = (0..nodes.len())
-        .filter(|&i| matches!(nodes[i].op, Op::Output(_) | Op::Input(_)))
+        .filter(|&i| {
+            matches!(
+                nodes[i].op,
+                Op::Output(_) | Op::Input(_) | Op::Instance { .. }
+            )
+        })
         .map(NodeId)
         .collect();
     while let Some(id) = stack.pop() {
@@ -85,8 +91,10 @@ fn topo_sort(nodes: &[Node], live: &[bool]) -> Vec<NodeId> {
         Open,
         Done,
     }
+    // shortcut: an extern instance counts as registered, so a combinational path through
+    // it goes unchecked here; add a per-module `comb` flag if a user needs that check.
     let comb_inputs = |id: NodeId| match nodes[id.0].op {
-        Op::Reg { .. } | Op::Mem { .. } => &[][..],
+        Op::Reg { .. } | Op::Mem { .. } | Op::Instance { .. } => &[][..],
         _ => &nodes[id.0].inputs[..],
     };
     let mut state = vec![State::New; nodes.len()];

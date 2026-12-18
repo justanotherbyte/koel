@@ -2,6 +2,7 @@
 
 mod cat;
 mod comparisons;
+mod extern_module;
 mod select;
 
 use proc_macro::TokenStream;
@@ -605,4 +606,41 @@ pub fn derive_domain(item: TokenStream) -> TokenStream {
     let name = &input.ident;
     let (impl_g, ty_g, where_g) = input.generics.split_for_impl();
     quote!(impl #impl_g ::koel::Domain for #name #ty_g #where_g {}).into()
+}
+
+/// Typed ports for a Verilog module that koel instantiates but never defines,
+/// such as an SRAM hard macro.
+///
+/// ```ignore
+/// koel::extern_module! {
+///     /// 1024 x 16 SRAM macro.
+///     pub mod sram {
+///         files: ["pdk/RM_IHPSG13_1P_1024x16_c2_bm_bist.v", "pdk/RM_IHPSG13_1P_core_behavioral_bm_bist.v"],
+///         module: "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+///         clocks: [A_CLK],
+///         defines: [FUNCTIONAL],
+///     }
+/// }
+/// // In a module: let out = sram::instance(clk, sram::Inputs { A_MEN: men, .. });
+/// ```
+///
+/// At compile time, yosys reads `files` (relative to the crate's `Cargo.toml`)
+/// with `defines` set and lists `module`'s ports, with parameters at their
+/// defaults. The macro generates `Inputs` (every input except `clocks`),
+/// `Outputs`, and `instance(clocks.., inputs) -> Outputs`. All ports share one
+/// clock domain.
+///
+/// Generated Verilog holds a plain instance of `module` and no definition, so
+/// synthesis picks up the real cell. Simulators also read `files`, with
+/// `defines` set, as the behavioral model. A simulator gets every extern
+/// module's defines at once, for all files.
+///
+/// koel can't see inside the module. It treats every output as registered,
+/// so it neither checks for a combinational loop through the module nor knows
+/// its read latency; check the cell's datasheet. `inout` ports are a compile error.
+#[proc_macro]
+pub fn extern_module(item: TokenStream) -> TokenStream {
+    extern_module::expand(syn::parse_macro_input!(item as extern_module::ExternModule))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
 }

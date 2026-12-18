@@ -147,7 +147,7 @@ impl Dialect {
 
         for id in &circuit.order {
             match circuit.node(*id).op {
-                Op::Input(_) | Op::Output(_) => {}
+                Op::Input(_) | Op::Output(_) | Op::Instance { .. } => {}
                 Op::Mem {
                     addr_bits,
                     ref init,
@@ -177,7 +177,11 @@ impl Dialect {
             let n = circuit.node(*id);
             let a = |i: usize| name(&n.inputs[i]);
             let expr = match &n.op {
-                Op::Input(_) | Op::Reg { .. } | Op::Mem { .. } => continue,
+                Op::Input(_)
+                | Op::Reg { .. }
+                | Op::Mem { .. }
+                | Op::Instance { .. }
+                | Op::InstanceOut(_) => continue,
                 Op::MemRead => format!("{}[{}]", a(0), a(1)),
                 Op::Const(c) => literal(n.width, c),
                 Op::Add => format!("{} + {}", a(0), a(1)),
@@ -226,6 +230,35 @@ impl Dialect {
                 Op::Wire | Op::Output(_) => a(0).to_string(),
             };
             let _ = writeln!(v, "  assign {} = {expr};", name(id));
+        }
+
+        // Instances, with their outputs wired straight to the `InstanceOut` nets.
+        let mut outs: BTreeMap<NodeId, Vec<String>> = BTreeMap::new();
+        for id in &circuit.order {
+            let n = circuit.node(*id);
+            if let Op::InstanceOut(port) = &n.op {
+                let conn = format!(".{}({})", identifier(port), name(id));
+                outs.entry(n.inputs[0]).or_default().push(conn);
+            }
+        }
+        for id in &circuit.order {
+            let n = circuit.node(*id);
+            let Op::Instance { module, ports, .. } = &n.op else {
+                continue;
+            };
+            let mut conns: Vec<String> = ports
+                .iter()
+                .zip(&n.inputs)
+                .map(|(p, i)| format!(".{}({})", identifier(p), name(i)))
+                .collect();
+            conns.extend(outs.remove(id).unwrap_or_default());
+            _ = writeln!(
+                v,
+                "  {} {} (\n    {}\n  );",
+                identifier(module),
+                name(id),
+                conns.join(",\n    ")
+            );
         }
 
         // One always block per (clock, reset) pair.

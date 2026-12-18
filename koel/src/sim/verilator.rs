@@ -5,7 +5,9 @@
 //! Verilator version into the cache. Each circuit then costs one `verilator
 //! --cc` run, two C++ compiles in parallel, and a link.
 
-use super::{Error, Index, Logic, Simulator, build_once, cache_dir, run, tool_error};
+use super::{
+    Error, Index, Logic, Simulator, build_once, cache_dir, extern_sources, run, tool_error,
+};
 use crate::hdl::{HDLTransformer, Output, Verilog};
 use crate::{Bits, Circuit};
 use libloading::Library;
@@ -69,6 +71,16 @@ impl Simulator for Verilator {
     fn open(circuit: &Circuit, index: &Index, vcd: Option<&Path>) -> Result<Self, Error> {
         let tools = Tools::get()?;
         let rtl = Verilog.transform(circuit);
+        let (mut externs, key) = extern_sources(circuit)?;
+        if !externs.is_empty() {
+            // Extern files may hold modules nothing instantiates, and behavioral
+            // models may hold delays, which koel's own clock stepping replaces.
+            externs.extend([
+                "--top-module".into(),
+                index.module.clone(),
+                "--no-timing".into(),
+            ]);
+        }
         let dir = cache_dir(
             "verilator",
             &[
@@ -76,10 +88,11 @@ impl Simulator for Verilator {
                 SHIM.as_bytes(),
                 VERILATE.join(" ").as_bytes(),
                 rtl.as_bytes(),
+                &key,
             ],
         );
         let runtime = runtime(tools)?;
-        build_once(&dir, |tmp| build(tools, &runtime, circuit, tmp))?;
+        build_once(&dir, |tmp| build(tools, &runtime, circuit, &externs, tmp))?;
         let vcd = vcd
             .map(|p| CString::new(p.as_os_str().as_encoded_bytes()))
             .transpose()
@@ -247,12 +260,19 @@ fn runtime(tools: &Tools) -> Result<PathBuf, Error> {
     Ok(dir.join("libverilated.a"))
 }
 
-fn build(tools: &Tools, runtime: &Path, circuit: &Circuit, tmp: &Path) -> Result<(), Error> {
+fn build(
+    tools: &Tools,
+    runtime: &Path,
+    circuit: &Circuit,
+    externs: &[String],
+    tmp: &Path,
+) -> Result<(), Error> {
     Verilog.write(std::slice::from_ref(circuit), Output::Directory(tmp))?;
     std::fs::write(tmp.join("shim.cpp"), SHIM)?;
     run(Command::new(&tools.verilator)
         .current_dir(tmp)
-        .args(VERILATE))?;
+        .args(VERILATE)
+        .args(externs))?;
 
     // What `verilator_includer` does in Verilator's own makefile.
     let obj = tmp.join("obj_dir");

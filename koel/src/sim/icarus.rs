@@ -4,7 +4,9 @@
 //! advances time by 1 so continuous assigns settle, and `get` prints signal
 //! `id` with `%h`. Only `get` waits for a reply.
 
-use super::{Error, Index, Logic, Simulator, build_once, cache_dir, run, tool_error};
+use super::{
+    Error, Index, Logic, Simulator, build_once, cache_dir, extern_sources, run, tool_error,
+};
 use crate::hdl::{HDLTransformer, Output, Verilog};
 use crate::{Bits, Circuit};
 use std::fmt::Write as _;
@@ -25,21 +27,28 @@ impl Simulator for Icarus {
     fn open(circuit: &Circuit, index: &Index, vcd: Option<&Path>) -> Result<Self, Error> {
         let rtl = Verilog.transform(circuit);
         let tb = testbench(index);
+        let (externs, key) = extern_sources(circuit)?;
         let dir = cache_dir(
             "icarus",
-            &[version()?.as_bytes(), rtl.as_bytes(), tb.as_bytes()],
+            &[version()?.as_bytes(), rtl.as_bytes(), tb.as_bytes(), &key],
         );
         build_once(&dir, |tmp| {
             Verilog.write(std::slice::from_ref(circuit), Output::Directory(tmp))?;
             std::fs::write(tmp.join("koel_tb.v"), &tb)?;
-            run(Command::new("iverilog").current_dir(tmp).args([
-                "-g2005",
-                "-o",
-                "sim.vvp",
-                "-c",
-                "filelist.f",
-                "koel_tb.v",
-            ]))?;
+            run(Command::new("iverilog")
+                .current_dir(tmp)
+                // `-s`: extern files may hold modules nothing instantiates, which would be roots too.
+                .args([
+                    "-g2005",
+                    "-s",
+                    "koel_tb",
+                    "-o",
+                    "sim.vvp",
+                    "-c",
+                    "filelist.f",
+                    "koel_tb.v",
+                ])
+                .args(&externs))?;
             Ok(())
         })?;
         let mut vvp = Command::new("vvp");

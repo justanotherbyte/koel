@@ -89,7 +89,7 @@ impl Index {
         let mut ids = HashMap::new();
         for &id in &circuit.order {
             let n = circuit.node(id);
-            if matches!(n.op, Op::Mem { .. }) {
+            if matches!(n.op, Op::Mem { .. } | Op::Instance { .. }) {
                 continue;
             }
             let name = circuit.names[id.0].clone();
@@ -105,13 +105,18 @@ impl Index {
         let mut clocks: Vec<u32> = circuit
             .order
             .iter()
-            .filter_map(|&id| match circuit.node(id).op {
-                Op::Reg { clock, .. }
-                | Op::Mem {
-                    clock: Some(clock), ..
-                } => ids.get(&clock).copied(),
-                _ => None,
+            .flat_map(|&id| {
+                let n = circuit.node(id);
+                match n.op {
+                    Op::Reg { clock, .. }
+                    | Op::Mem {
+                        clock: Some(clock), ..
+                    } => vec![clock],
+                    Op::Instance { clocks, .. } => n.inputs[..clocks].to_vec(),
+                    _ => vec![],
+                }
             })
+            .filter_map(|clock| ids.get(&clock).copied())
             .filter(|&id| signals[id as usize].input)
             .collect();
         clocks.sort_unstable();
@@ -336,6 +341,41 @@ impl<S: Simulator> Dut<S> {
     }
 }
 
+/// Simulator arguments for every extern module: `-D` flags, then Verilog files.
+/// The second value holds the files' contents, for the cache key.
+pub(crate) fn extern_sources(circuit: &Circuit) -> Result<(Vec<String>, Vec<u8>), Error> {
+    let (mut defines, mut files) = (Vec::new(), Vec::new());
+    for id in &circuit.order {
+        if let Op::Instance {
+            files: f,
+            defines: d,
+            ..
+        } = &circuit.node(*id).op
+        {
+            // Two instances of one module list the same files; a simulator rejects a
+            // module defined twice.
+            for d in d.iter().map(|d| format!("-D{d}")) {
+                if !defines.contains(&d) {
+                    defines.push(d);
+                }
+            }
+            for f in f.iter().map(|f| f.display().to_string()) {
+                if !files.contains(&f) {
+                    files.push(f);
+                }
+            }
+        }
+    }
+    let mut key = Vec::new();
+    for f in &files {
+        let text = std::fs::read(f).map_err(|e| Error::new(format!("koel: {f}: {e}")))?;
+        key.extend(text);
+    }
+    defines.extend(files);
+    key.extend(defines.join("\0").bytes());
+    Ok((defines, key))
+}
+
 /// `<temp>/koel-sim/<kind>-<hash of parts>`.
 pub(crate) fn cache_dir(kind: &str, parts: &[&[u8]]) -> PathBuf {
     let mut h = DefaultHasher::new();
@@ -402,6 +442,21 @@ pub(crate) fn tool_error(program: &str, e: io::Error) -> Error {
 mod tests {
     use super::*;
     use crate::prelude::*;
+
+    #[test]
+    fn extern_files_listed_once_across_instances() {
+        let dir = env!("CARGO_MANIFEST_DIR");
+        let [a, b] = [format!("{dir}/Cargo.toml"), format!("{dir}/src/lib.rs")];
+        let c = Circuit::build("t", || {
+            let i: Signal<1> = input("i");
+            for _ in 0..2 {
+                let files = [a.as_str(), b.as_str()];
+                crate::__private::instance("m", &files, &["X"], 0, &[("i", i.0)], &[]);
+            }
+        });
+        let (args, _) = extern_sources(&c).unwrap();
+        assert_eq!(args, ["-DX".to_string(), a, b]);
+    }
 
     #[test]
     fn index_numbers_signals_and_finds_clocks() {

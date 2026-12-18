@@ -58,7 +58,7 @@ pub use bundle::{Bundle, Operand, Stream, mux};
 pub use circuit::Circuit;
 pub use domain::{Async, Domain, Sys, assume_domain, sync2};
 pub use interface::Interface;
-pub use koel_macros::{Bundle, Domain, Enum, Interface, cat, module, select, test};
+pub use koel_macros::{Bundle, Domain, Enum, Interface, cat, extern_module, module, select, test};
 pub use mem::{Mem, MemReader};
 pub use reg::{Clock, Reg, RegSpec, Reset, Wire, reg, reg_fb};
 pub use select::{Select, select};
@@ -108,6 +108,48 @@ pub mod __private {
             i += 1;
         }
         width
+    }
+
+    use crate::ir::{Op, Raw, with_builder};
+
+    pub fn raw<const W: usize, D, K>(s: Signal<W, D, K>) -> Raw {
+        s.0
+    }
+
+    pub fn signal<const W: usize, D>(r: Raw) -> Signal<W, D> {
+        Signal::from_raw(r)
+    }
+
+    /// Instantiate extern `module`. `extern_module!` calls this with clocks first
+    /// in `ins` and gets back one node per entry of `outs`, in order.
+    pub fn instance(
+        module: &str,
+        files: &[&str],
+        defines: &[&str],
+        clocks: usize,
+        ins: &[(&str, Raw)],
+        outs: &[(&str, usize)],
+    ) -> Vec<Raw> {
+        let strings = |v: &[&str]| v.iter().map(|s| s.to_string()).collect();
+        let op = Op::Instance {
+            module: module.into(),
+            files: files.iter().map(Into::into).collect(),
+            defines: strings(defines),
+            ports: ins.iter().map(|(p, _)| p.to_string()).collect(),
+            clocks,
+        };
+        let raws: Vec<Raw> = ins.iter().map(|(_, r)| *r).collect();
+        with_builder(|b| {
+            let inst = b.push(op, &raws, 0);
+            b.node_mut(inst).name = Some(format!("u_{module}"));
+            outs.iter()
+                .map(|&(port, width)| {
+                    let out = b.push(Op::InstanceOut(port.into()), &[inst], width);
+                    b.node_mut(out).name = Some(port.into());
+                    out
+                })
+                .collect()
+        })
     }
 
     pub use crate::interface::port_name;

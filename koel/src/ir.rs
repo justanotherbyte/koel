@@ -64,6 +64,21 @@ pub enum Op {
     },
     /// inputs: [memory, address]. Combinational read.
     MemRead,
+    /// An instance of a Verilog module koel doesn't define. inputs: one per
+    /// input port, clocks first. Width 0: it is no value, only `InstanceOut`s are.
+    Instance {
+        module: String,
+        /// Absolute paths of the module's Verilog, read only by simulators.
+        files: Vec<PathBuf>,
+        /// Macros simulators define while reading `files`.
+        defines: Vec<String>,
+        /// Port name of each input.
+        ports: Vec<String>,
+        /// The first `clocks` inputs are clocks.
+        clocks: usize,
+    },
+    /// inputs: [instance]. The output port of that name.
+    InstanceOut(String),
     Output(String),
 }
 
@@ -123,7 +138,7 @@ pub(crate) fn mask(width: usize) -> u64 {
 /// Width rules for one node. Pending nodes skip input checks.
 pub(crate) fn check_node(id: NodeId, node: &Node, nodes: &[Node]) -> Result<(), String> {
     let w = node.width;
-    if w == 0 {
+    if w == 0 && !matches!(node.op, Op::Instance { .. }) {
         return Err(format!("{} has width 0", node.describe(id)));
     }
     let iw: SmallVec<[usize; 3]> = node.inputs.iter().map(|i| nodes[i.0].width).collect();
@@ -168,6 +183,12 @@ pub(crate) fn check_node(id: NodeId, node: &Node, nodes: &[Node]) -> Result<(), 
             iw.len() == 2
                 && iw[0] == w
                 && matches!(nodes[node.inputs[0].0].op, Op::Mem { addr_bits, .. } if addr_bits == iw[1])
+        }
+        Op::Instance { ports, clocks, .. } => {
+            w == 0 && iw.len() == ports.len() && iw[..*clocks].iter().all(|&c| c == 1)
+        }
+        Op::InstanceOut(_) => {
+            iw.len() == 1 && matches!(nodes[node.inputs[0].0].op, Op::Instance { .. })
         }
         Op::Wire | Op::Output(_) => iw.is_empty() || iw[..] == [w],
     };
@@ -228,7 +249,12 @@ impl Builder {
         }
         let pure = !matches!(
             node.op,
-            Op::Input(_) | Op::Output(_) | Op::Reg { .. } | Op::Mem { .. } | Op::Wire
+            Op::Input(_)
+                | Op::Output(_)
+                | Op::Reg { .. }
+                | Op::Mem { .. }
+                | Op::Wire
+                | Op::Instance { .. }
         );
         if pure {
             let key = (node.op.clone(), node.inputs.clone(), width);
