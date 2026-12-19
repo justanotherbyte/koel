@@ -81,6 +81,14 @@ impl<D> RegSpec<D> {
     pub(crate) fn parts(&self) -> (Raw, Option<Raw>) {
         (self.clock, self.reset)
     }
+
+    /// The same clock, no reset.
+    pub(crate) fn without_reset(&self) -> Self {
+        RegSpec {
+            reset: None,
+            ..*self
+        }
+    }
 }
 
 /// A pending (unassigned) register node of width `w`.

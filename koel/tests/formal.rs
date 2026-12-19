@@ -304,7 +304,11 @@ fn trace_replays_in_simulation() {
     let mut dut = trace.replay::<Icarus>(&c, &vcd).unwrap();
     assert_eq!(dut.get("count"), 200);
     drop(dut);
-    assert!(std::fs::read_to_string(&vcd).unwrap().contains("$enddefinitions"));
+    assert!(
+        std::fs::read_to_string(&vcd)
+            .unwrap()
+            .contains("$enddefinitions")
+    );
 }
 
 // Each assert fails on one input value; replaying it checks that simulation of
@@ -329,4 +333,32 @@ fn replay_agrees_on_sext_and_shift(f: &mut Formal<Ric3>) {
 fn replay_cannot_set_start_values(f: &mut Formal<Ric3>) {
     let k: Signal<8> = f.any_const();
     props(&f.spec()).assert("not_77", k.ne(77));
+}
+
+#[koel::formal(prove)]
+fn counter_steps_by_one(f: &mut Formal<Ric3>) {
+    use koel::formal::{changed, fell, implies, past, past_valid, rose, stable};
+    let spec = f.spec();
+    let en: Signal<1> = f.any();
+    let count = counter_ex::counter(f.clock(), f.reset(), en);
+    let counted = past_valid(&spec) & past(&spec, en) & !past(&spec, f.reset());
+    let held = past_valid(&spec) & !past(&spec, en) & !past(&spec, f.reset());
+    let p = props(&spec);
+    p.assert("steps", implies(counted, count.eq(past(&spec, count) + 1)));
+    p.assert("holds", implies(held, stable(&spec, count)));
+    p.assert("moves", implies(counted, changed(&spec, count)));
+    let bit0 = count.bit(0);
+    p.assert(
+        "rose_or_fell",
+        implies(counted, rose(&spec, bit0) | fell(&spec, bit0)),
+    );
+}
+
+#[koel::formal(bmc = 5)]
+#[should_panic(expected = "`steps` fails")]
+fn past_without_past_valid_fails(f: &mut Formal<Ric3>) {
+    use koel::formal::past;
+    let spec = f.spec();
+    let count = counter_ex::counter(f.clock(), f.reset(), koel::constant(1));
+    props(&spec).assert("steps", count.eq(past(&spec, count) + 1));
 }
