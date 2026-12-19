@@ -59,7 +59,9 @@ pub use bundle::{Bundle, Operand, Stream, mux};
 pub use circuit::Circuit;
 pub use domain::{Async, Domain, Sys, assume_domain, sync2};
 pub use interface::Interface;
-pub use koel_macros::{Bundle, Domain, Enum, Interface, cat, extern_module, module, select, test};
+pub use koel_macros::{
+    Bundle, Domain, Enum, Interface, cat, extern_module, formal, module, select, test,
+};
 pub use mem::{Mem, MemReader};
 pub use reg::{Clock, Reg, RegSpec, Reset, Wire, reg, reg_fb};
 pub use select::{Select, select};

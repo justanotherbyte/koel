@@ -18,10 +18,12 @@
 
 pub mod btor2;
 mod checker;
+mod harness;
 mod ric3;
 pub mod witness;
 
 pub use checker::{Checker, Mode, RawResult, Verdict, check, cover_names};
+pub use harness::{Formal, run, run_harness};
 pub use ric3::Ric3;
 pub use witness::Trace;
 
