@@ -1,9 +1,11 @@
 //! Read btor2 witnesses, shared by every checker.
 
-use super::btor2::Btor2;
-use crate::Bits;
-use crate::sim::Error;
+use super::btor2::{Btor2, single_clock};
+use crate::ir::Op;
+use crate::sim::{Dut, Error, Simulator};
+use crate::{Bits, Circuit};
 use std::collections::BTreeMap;
+use std::path::Path;
 
 /// A run of the circuit that a checker found.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -13,6 +15,55 @@ pub struct Trace {
     /// Start values the checker picked: registers without a reset by name, and
     /// memory words as `name[address]`.
     pub init: BTreeMap<String, Bits>,
+}
+
+impl Trace {
+    /// Run the trace on simulator `S`, dumping every signal to `vcd`, and return
+    /// the `Dut` settled on the last cycle, where the property fails or is reached.
+    ///
+    /// The checker starts registers that have a reset at their reset value, so the
+    /// run starts with one cycle of every reset input high and the other inputs 0.
+    /// Simulation can't take the start values in [`init`](Self::init): a trace
+    /// that depends on them may not replay.
+    pub fn replay<S: Simulator>(
+        &self,
+        circuit: &Circuit,
+        vcd: impl AsRef<Path>,
+    ) -> Result<Dut<S>, Error> {
+        let mut dut = Dut::<S>::open_vcd(circuit, vcd)?;
+        let clock = single_clock(circuit).map(|c| circuit.names[c.0].clone());
+        let resets: Vec<_> = circuit
+            .order
+            .iter()
+            .filter_map(|&id| match circuit.node(id).op {
+                Op::Reg { reset, .. } => reset,
+                ref op => op.property().and_then(|p| p.2),
+            })
+            .filter(|r| matches!(circuit.node(*r).op, Op::Input(_)))
+            .map(|r| circuit.names[r.0].clone())
+            .collect();
+        let tick = |dut: &mut Dut<S>| match &clock {
+            Some(clk) => dut.tick(clk),
+            None => dut.eval(),
+        };
+        if let Some(first) = self.cycles.first() {
+            for (name, v) in first {
+                let on = resets.contains(name) as u64;
+                dut.set(name, Bits::from(on).zext(v.width()));
+            }
+            tick(&mut dut);
+        }
+        for (k, cycle) in self.cycles.iter().enumerate() {
+            if k > 0 {
+                tick(&mut dut);
+            }
+            for (name, v) in cycle {
+                dut.set(name, v.clone());
+            }
+            dut.eval();
+        }
+        Ok(dut)
+    }
 }
 
 fn binary(s: &str) -> Option<Bits> {

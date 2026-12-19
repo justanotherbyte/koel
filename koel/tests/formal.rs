@@ -264,7 +264,7 @@ fn fifo_in_a_harness(f: &mut Formal<Ric3>) {
 }
 
 #[koel::formal(bmc = 10)]
-#[should_panic(expected = "`no_pop_when_empty` fails after 1 cycles")]
+#[should_panic(expected = "`no_pop_when_empty` fails after 1 cycles; counterexample in sim_build")]
 fn fifo_contract_checked_in_a_harness(f: &mut Formal<Ric3>) {
     let q = fifo_ex::fifo::<8>(f.clock(), f.reset(), f.any(), f.any(), f.any());
     let p = props(&f.spec());
@@ -288,4 +288,45 @@ fn counter_covers_in_a_harness(f: &mut Formal<Ric3>) {
     let p = props(&f.spec());
     p.assume("limit_small", limit.lt(100));
     p.cover("passes_limit", count.gt(limit) & limit.gt(90));
+}
+
+#[test]
+fn trace_replays_in_simulation() {
+    let c = counter_with(199, false);
+    let Some(v) = ric3(&c, Mode::Bmc { depth: 250 }) else {
+        return;
+    };
+    let [Verdict::Fails { trace, .. }] = &v[..] else {
+        panic!("{v:?}")
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let vcd = dir.path().join("cex.vcd");
+    let mut dut = trace.replay::<Icarus>(&c, &vcd).unwrap();
+    assert_eq!(dut.get("count"), 200);
+    drop(dut);
+    assert!(std::fs::read_to_string(&vcd).unwrap().contains("$enddefinitions"));
+}
+
+// Each assert fails on one input value; replaying it checks that simulation of
+// the Verilog computes the same as the btor2 model.
+#[koel::formal(bmc = 2)]
+#[should_panic(expected = "`wide_index` fails after 1 cycles; counterexample in")]
+fn replay_agrees_on_bit_select(f: &mut Formal<Ric3>) {
+    let (a, big): (Signal<8>, Signal<4>) = (f.any(), f.any());
+    props(&f.spec()).assert("wide_index", !(a.bit(big) & big.gt(5)));
+}
+
+#[koel::formal(bmc = 2)]
+#[should_panic(expected = "`sign` fails after 1 cycles; counterexample in")]
+fn replay_agrees_on_sext_and_shift(f: &mut Formal<Ric3>) {
+    let a: Signal<8> = f.any();
+    let x = (a.sext::<12>() >> 2) ^ (a << 1).zext::<12>();
+    props(&f.spec()).assert("sign", x.ne(0x3c2));
+}
+
+#[koel::formal(bmc = 3)]
+#[should_panic(expected = "may need the start values the checker picked")]
+fn replay_cannot_set_start_values(f: &mut Formal<Ric3>) {
+    let k: Signal<8> = f.any_const();
+    props(&f.spec()).assert("not_77", k.ne(77));
 }

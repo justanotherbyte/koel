@@ -1,8 +1,11 @@
 //! What `#[koel::formal]` tests run on.
 
 use super::checker::{Checker, Mode, Verdict, check, cover_names};
-use crate::{Circuit, Clock, RegSpec, Reset, Signal, input, reg_fb};
+use super::witness::Trace;
+use crate::ir::Op;
+use crate::{Circuit, Clock, Icarus, RegSpec, Reset, Signal, input, reg_fb};
 use std::marker::PhantomData;
+use std::path::PathBuf;
 
 /// A formal harness: a clock, a reset and free inputs, checked with `C`.
 ///
@@ -66,7 +69,6 @@ pub fn run_harness<C: Checker>(name: &str, mode: Mode, test: &str, body: fn(&mut
 /// or every cover `Reached`.
 #[doc(hidden)]
 pub fn run<C: Checker>(circuit: &Circuit, mode: Mode, test: &str) {
-    let _ = test;
     let verdicts = check::<C>(circuit, &mode).unwrap_or_else(|e| panic!("{e}"));
     let name = &circuit.name;
     if let Mode::Cover { depth } = mode {
@@ -91,11 +93,50 @@ pub fn run<C: Checker>(circuit: &Circuit, mode: Mode, test: &str) {
         [Verdict::HoldsTo(n)] => {
             eprintln!("koel: `{name}`: no failure within {n} cycles (bounded, not a proof)")
         }
-        [Verdict::Fails { property, trace }] => panic!(
-            "koel: `{name}`: `{property}` fails after {} cycles",
-            trace.cycles.len()
-        ),
+        [Verdict::Fails { property, trace }] => {
+            let vcd: PathBuf = ["sim_build"].into_iter().chain(test.split("::")).collect();
+            let note = replay(circuit, property, trace, &vcd.join("counterexample.vcd"));
+            panic!(
+                "koel: `{name}`: `{property}` fails after {} cycles; {note}",
+                trace.cycles.len()
+            )
+        }
         [Verdict::Unknown(why)] => panic!("koel: `{name}`: {} gave no answer: {why}", C::NAME),
         v => unreachable!("{v:?}"),
+    }
+}
+
+/// Replay a failing trace on Icarus into `vcd` and check the assert's condition
+/// is 0 there too. Says where the VCD is, or why the replay is not to be trusted.
+fn replay(circuit: &Circuit, property: &str, trace: &Trace, vcd: &std::path::Path) -> String {
+    let opened = std::fs::create_dir_all(vcd.parent().unwrap())
+        .map_err(crate::sim::Error::from)
+        .and_then(|()| trace.replay::<Icarus>(circuit, vcd));
+    let mut dut = match opened {
+        Ok(dut) => dut,
+        Err(e) => return format!("no VCD: {e}"),
+    };
+    let cond = circuit
+        .order
+        .iter()
+        .map(|&id| circuit.node(id))
+        .find(|n| matches!(&n.op, Op::Assert { name, .. } | Op::Assume { name, .. } if name == property))
+        .map(|n| n.inputs[0])
+        .expect("koel: failing property not in circuit");
+    let got = dut.get(&circuit.names[cond.0]);
+    let vcd = vcd.display();
+    if got == 0 {
+        format!("counterexample in {vcd}")
+    } else if !trace.init.is_empty() {
+        format!(
+            "the condition is {got} when replayed into {vcd}: the failure may need the start \
+             values the checker picked, which simulation can't set: {:?}",
+            trace.init
+        )
+    } else {
+        format!(
+            "koel bug: the condition is {got} when replayed into {vcd}, so the btor2 \
+             and Verilog emitters disagree"
+        )
     }
 }
