@@ -12,7 +12,7 @@ mod sram_ex;
 use std::process::Command;
 
 use koel::Circuit;
-use koel::formal::btor2;
+use koel::formal::{Mode, Ric3, Verdict, btor2};
 use koel::prelude::*;
 
 /// Parse and randomly simulate the model with `btorsim` if it is installed.
@@ -20,7 +20,11 @@ fn btorsim(model: &btor2::Btor2) {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("model.btor2");
     std::fs::write(&file, &model.text).unwrap();
-    match Command::new("btorsim").args(["-r", "5"]).arg(&file).output() {
+    match Command::new("btorsim")
+        .args(["-r", "5"])
+        .arg(&file)
+        .output()
+    {
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
             eprintln!("btorsim not found, skipping");
         }
@@ -116,4 +120,118 @@ fn two_clocks_rejected() {
 #[should_panic(expected = "koel: formal checks can't model extern module `sync_ram`")]
 fn extern_module_rejected() {
     btor2::emit(&sram_ex::sram::circuit());
+}
+
+/// Check `c` with rIC3, or `None` when rIC3 is not installed.
+fn ric3(c: &Circuit, mode: Mode) -> Option<Vec<Verdict>> {
+    match koel::formal::check::<Ric3>(c, &mode) {
+        Err(e) if e.to_string().contains("not found on PATH") => {
+            eprintln!("rIC3 not found, skipping");
+            None
+        }
+        r => Some(r.unwrap_or_else(|e| panic!("{e}"))),
+    }
+}
+
+/// The example counter with an assert, an assume and a cover added.
+fn counter_with(limit: u64, assume_idle: bool) -> Circuit {
+    Circuit::build("counter", || {
+        let (clk, rst): (Clock, Reset) = (input("clk"), input("rst"));
+        let en: Signal<1> = input("en");
+        let spec = RegSpec::new(clk).reset(rst);
+        let count = counter_ex::counter(clk, rst, en);
+        let p = koel::formal::props(&spec);
+        p.assert("below", count.le(limit));
+        if assume_idle {
+            p.assume("idle", !en);
+        }
+        p.cover("five", count.eq(5));
+        output("count", count);
+    })
+}
+
+#[test]
+fn failing_assert_gives_a_trace() {
+    let Some(v) = ric3(&counter_with(199, false), Mode::Bmc { depth: 250 }) else {
+        return;
+    };
+    let [Verdict::Fails { property, trace }] = &v[..] else {
+        panic!("{v:?}")
+    };
+    assert_eq!(property, "below");
+    // 200 enabled edges out of reset, then the failing cycle.
+    assert_eq!(trace.cycles.len(), 201);
+    assert!(
+        trace
+            .cycles
+            .iter()
+            .take(200)
+            .all(|c| c["en"] == 1 && c["rst"] == 0)
+    );
+}
+
+#[test]
+fn true_assert_is_proven() {
+    let Some(v) = ric3(&counter_with(255, false), Mode::Prove) else {
+        return;
+    };
+    assert!(matches!(v[..], [Verdict::Proven]), "{v:?}");
+}
+
+#[test]
+fn bmc_pass_is_bounded() {
+    let Some(v) = ric3(&counter_with(199, false), Mode::Bmc { depth: 20 }) else {
+        return;
+    };
+    assert!(matches!(v[..], [Verdict::HoldsTo(20)]), "{v:?}");
+}
+
+#[test]
+fn covers_reached_or_bounded() {
+    let Some(v) = ric3(&counter_with(255, false), Mode::Cover { depth: 10 }) else {
+        return;
+    };
+    let [Verdict::Reached { property, trace }] = &v[..] else {
+        panic!("{v:?}")
+    };
+    assert_eq!((property.as_str(), trace.cycles.len()), ("five", 6));
+    let v = ric3(&counter_with(255, true), Mode::Cover { depth: 10 }).unwrap();
+    assert!(matches!(v[..], [Verdict::HoldsTo(10)]), "{v:?}");
+}
+
+/// Prove each lowered op against what its doc says.
+#[test]
+fn ops_match_their_docs() {
+    let dir = tempfile::tempdir().unwrap();
+    let hex = dir.path().join("rom.hex");
+    std::fs::write(&hex, "11 22 // two words\n@3 44\n").unwrap();
+    let c = Circuit::build("ops", || {
+        let spec: RegSpec = RegSpec::new(input("clk"));
+        let p = koel::formal::props(&spec);
+        let a: Signal<8> = input("a");
+        let big: Signal<4> = input("big");
+        let i: Signal<3> = input("i");
+        let n: Signal<2> = input("n");
+        p.assert("bit_past_top", big.lt(8) | !a.bit(big));
+        p.assert("bit_in_range", i.ne(5) | a.bit(i).eq(a.bits::<1>(5, 5)));
+        p.assert("shr_all", (a >> 9).eq(0));
+        p.assert("shl", (a << 3).bits::<3>(2, 0).eq(0));
+        p.assert(
+            "sext",
+            a.sext::<12>()
+                .bits::<4>(11, 8)
+                .eq(mux(a.bit(7), constant(15), constant(0))),
+        );
+        p.assert("lt", a.lt(a).eq(0));
+        let rom = Mem::<8, 2>::rom(&hex);
+        p.assert("rom0", rom.read(constant(0)).eq(0x11));
+        p.assert("rom3", rom.read(constant(3)).eq(0x44));
+        p.cover("rom2_free", rom.read(n).eq(0x99) & n.eq(2));
+    });
+    let Some(v) = ric3(&c, Mode::Prove) else {
+        return;
+    };
+    assert!(matches!(v[..], [Verdict::Proven]), "{v:?}");
+    let v = ric3(&c, Mode::Cover { depth: 1 }).unwrap();
+    assert!(matches!(v[..], [Verdict::Reached { .. }]), "{v:?}");
 }

@@ -17,6 +17,13 @@
 //! A property is ignored on cycles where its spec's reset is high.
 
 pub mod btor2;
+mod checker;
+mod ric3;
+pub mod witness;
+
+pub use checker::{Checker, Mode, RawResult, Verdict, check, cover_names};
+pub use ric3::Ric3;
+pub use witness::Trace;
 
 use crate::domain::Domain;
 use crate::ir::{Op, Raw, with_builder};
@@ -171,7 +178,10 @@ mod tests {
         };
         // The condition's logic stays, unused; the property itself leaves no trace.
         let [a, b] = [false, true].map(|w| crate::hdl::verilog::emit(&build(w)));
-        assert!(a.lines().all(|l| b.contains(l)) && !b.contains("small"), "{b}");
+        assert!(
+            a.lines().all(|l| b.contains(l)) && !b.contains("small"),
+            "{b}"
+        );
     }
 
     #[test]
