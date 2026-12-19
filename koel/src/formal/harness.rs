@@ -90,7 +90,7 @@ pub fn run<C: Checker>(circuit: &Circuit, mode: Mode, test: &str) {
     }
     match &verdicts[..] {
         [Verdict::Proven] => {}
-        [Verdict::HoldsTo(n)] => {
+        [Verdict::HoldsTo(n)] if matches!(mode, Mode::Bmc { .. }) => {
             eprintln!("koel: `{name}`: no failure within {n} cycles (bounded, not a proof)")
         }
         [Verdict::Fails { property, trace }] => {
@@ -102,6 +102,7 @@ pub fn run<C: Checker>(circuit: &Circuit, mode: Mode, test: &str) {
             )
         }
         [Verdict::Unknown(why)] => panic!("koel: `{name}`: {} gave no answer: {why}", C::NAME),
+        [Verdict::HoldsTo(n)] => panic!("koel: `{name}`: only checked to {n} cycles, not proven"),
         v => unreachable!("{v:?}"),
     }
 }
@@ -127,6 +128,11 @@ fn replay(circuit: &Circuit, property: &str, trace: &Trace, vcd: &std::path::Pat
     let vcd = vcd.display();
     if got == 0 {
         format!("counterexample in {vcd}")
+    } else if derived_reset(circuit) {
+        format!(
+            "the condition is {got} when replayed into {vcd}: a register's reset is not an \
+             input, so replay can't start it at its reset value"
+        )
     } else if !trace.init.is_empty() {
         format!(
             "the condition is {got} when replayed into {vcd}: the failure may need the start \
@@ -139,4 +145,12 @@ fn replay(circuit: &Circuit, property: &str, trace: &Trace, vcd: &std::path::Pat
              and Verilog emitters disagree"
         )
     }
+}
+
+/// Some register's reset is logic, not an input pin replay can raise.
+fn derived_reset(circuit: &Circuit) -> bool {
+    circuit.order.iter().any(|&id| match circuit.node(id).op {
+        Op::Reg { reset: Some(r), .. } => !matches!(circuit.node(r).op, Op::Input(_)),
+        _ => false,
+    })
 }

@@ -330,3 +330,17 @@ pub struct EnumNegative;
 /// fn main() {}
 /// ```
 pub struct EnumPayload;
+
+/// Two modes would silently keep only the last one.
+/// ```compile_fail
+/// use koel::prelude::*;
+///
+/// #[koel::module]
+/// fn id(a: Signal<1>) -> Signal<1> {
+///     a
+/// }
+///
+/// #[koel::formal(id, prove, cover = 6)]
+/// fn two_modes() {}
+/// ```
+pub struct FormalTwoModes;

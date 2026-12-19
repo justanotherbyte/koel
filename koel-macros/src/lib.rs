@@ -245,7 +245,7 @@ pub fn formal(attr: TokenStream, item: TokenStream) -> TokenStream {
 
 fn expand_formal(attr: TokenStream2, f: ItemFn) -> syn::Result<TokenStream2> {
     let mut module: Option<syn::Path> = None;
-    let mut mode = quote!(::koel::formal::Mode::Bmc { depth: 20 });
+    let mut mode: Option<TokenStream2> = None;
     let mut checker: Option<syn::Path> = None;
     let parser = |input: syn::parse::ParseStream| {
         while !input.is_empty() {
@@ -253,19 +253,24 @@ fn expand_formal(attr: TokenStream2, f: ItemFn) -> syn::Result<TokenStream2> {
             let key = fork.parse::<Ident>().ok().map(|i| i.to_string());
             let is_key = fork.peek(Token![=]) || fork.peek(Token![,]) || fork.is_empty();
             match key.as_deref() {
+                Some("prove" | "bmc" | "cover") if is_key && mode.is_some() => {
+                    return Err(
+                        input.error("koel: give one mode: `bmc = N`, `prove` or `cover = N`")
+                    );
+                }
                 Some("prove") if is_key => {
                     input.parse::<Ident>()?;
-                    mode = quote!(::koel::formal::Mode::Prove);
+                    mode = Some(quote!(::koel::formal::Mode::Prove));
                 }
                 Some(k @ ("bmc" | "cover")) if is_key => {
                     input.parse::<Ident>()?;
                     input.parse::<Token![=]>()?;
                     let depth: syn::LitInt = input.parse()?;
-                    mode = if k == "bmc" {
+                    mode = Some(if k == "bmc" {
                         quote!(::koel::formal::Mode::Bmc { depth: #depth })
                     } else {
                         quote!(::koel::formal::Mode::Cover { depth: #depth })
-                    };
+                    });
                 }
                 Some("checker") if is_key => {
                     input.parse::<Ident>()?;
@@ -286,6 +291,7 @@ fn expand_formal(attr: TokenStream2, f: ItemFn) -> syn::Result<TokenStream2> {
         Ok(())
     };
     syn::parse::Parser::parse2(parser, attr)?;
+    let mode = mode.unwrap_or_else(|| quote!(::koel::formal::Mode::Bmc { depth: 20 }));
 
     let ItemFn {
         attrs,

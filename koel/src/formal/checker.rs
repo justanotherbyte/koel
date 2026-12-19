@@ -109,7 +109,11 @@ fn run_model<C: Checker>(model: &Btor2, mode: &Mode, version: &str) -> Result<Ve
         Ok(std::fs::write(tmp.join("model.btor2"), &model.text)?)
     })?;
     Ok(match C::run(&dir.join("model.btor2"), mode)? {
-        RawResult::Safe => Verdict::Proven,
+        // A bounded run never proves: rIC3 says safe for a model with nothing to check.
+        RawResult::Safe => match *mode {
+            Mode::Prove => Verdict::Proven,
+            Mode::Bmc { depth } | Mode::Cover { depth } => Verdict::HoldsTo(depth),
+        },
         RawResult::Bounded(n) => Verdict::HoldsTo(n),
         RawResult::Unknown(why) => Verdict::Unknown(why),
         RawResult::Unsafe(text) => {
