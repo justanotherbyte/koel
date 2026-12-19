@@ -18,8 +18,9 @@ pub struct Btor2 {
     pub text: String,
     /// Name and width of each `input`, in order. A witness's `@k` lines index this.
     pub inputs: Vec<(String, usize)>,
-    /// Name of each `state`, in order. A witness's `#k` lines index this.
-    pub states: Vec<String>,
+    /// Name of each `state`, in order, and whether it starts at a free value.
+    /// A witness's `#k` lines index this.
+    pub states: Vec<(String, bool)>,
     /// Property name of each `bad`, in order. A witness's `b<n>` line indexes this.
     pub bads: Vec<String>,
 }
@@ -49,7 +50,10 @@ pub(crate) fn single_clock(circuit: &Circuit) -> Option<NodeId> {
         .order
         .iter()
         .filter_map(|&id| match circuit.node(id).op {
-            Op::Reg { clock, .. } | Op::Mem { clock: Some(clock), .. } => Some(clock),
+            Op::Reg { clock, .. }
+            | Op::Mem {
+                clock: Some(clock), ..
+            } => Some(clock),
             ref op => op.property().map(|p| p.1),
         })
         .collect();
@@ -203,7 +207,11 @@ impl<'a> Emitter<'a> {
                 Op::Shl(k) | Op::Shr(k) => {
                     // A shift by the width or more gives 0, and `w` always fits in `w` bits.
                     let amount = self.constant(w, &Bits::from((*k).min(w) as u64));
-                    let op = if matches!(n.op, Op::Shl(_)) { "sll" } else { "srl" };
+                    let op = if matches!(n.op, Op::Shl(_)) {
+                        "sll"
+                    } else {
+                        "srl"
+                    };
                     let a = arg(&self, 0);
                     self.op(op, w, &[a, amount])
                 }
@@ -253,7 +261,7 @@ impl<'a> Emitter<'a> {
                     let s = self.bv(w);
                     // btorsim wants an init value defined before its state.
                     let v = reset.map(|_| self.constant(w, reset_value));
-                    self.out.states.push(name.clone());
+                    self.out.states.push((name.clone(), v.is_none()));
                     let q = self.line(format_args!("state {s}{}", symbol(name)));
                     if let Some(v) = v {
                         self.line(format_args!("init {s} {q} {v}"));
@@ -267,7 +275,7 @@ impl<'a> Emitter<'a> {
                     ..
                 } => {
                     let s = self.sort(w, *addr_bits);
-                    self.out.states.push(name.clone());
+                    self.out.states.push((name.clone(), true));
                     storage.push(id);
                     self.line(format_args!("state {s}{}", symbol(name)))
                 }
@@ -343,7 +351,7 @@ impl<'a> Emitter<'a> {
         let words = read_memh(path, w, addr_bits)
             .unwrap_or_else(|e| panic!("koel: ROM file {}: {e}", path.display()));
         let s = self.sort(w, addr_bits);
-        self.out.states.push(name.to_string());
+        self.out.states.push((name.to_string(), true));
         let base = self.line(format_args!("state {s}{}", symbol(name)));
         self.line(format_args!("next {s} {base} {base}"));
         let mut mem = base;
@@ -415,7 +423,9 @@ fn read_memh(path: &Path, w: usize, addr_bits: usize) -> Result<Vec<(u64, Bits)>
     clean.push_str(rest);
     let hex = |s: &str| -> Result<Bits, String> {
         if s.is_empty() || !s.chars().all(|c| c.is_ascii_hexdigit() || c == '_') {
-            return Err(format!("`{s}` is not a hex number (x and z are not supported)"));
+            return Err(format!(
+                "`{s}` is not a hex number (x and z are not supported)"
+            ));
         }
         Ok(Bits::from_hex(s))
     };
