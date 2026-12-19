@@ -3,6 +3,7 @@
 //! [`Dut`] drives one circuit through a [`Simulator`] backend: [`Icarus`] or
 //! [`Verilator`]. koel adds no semantics of its own. An unreset register reads
 //! X on Icarus and 0 on Verilator, because that is what each simulator does.
+//! A formal check ([`crate::formal`]) lets it start at any value.
 //!
 //! ```no_run
 //! use koel::prelude::*;
