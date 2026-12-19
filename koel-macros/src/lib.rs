@@ -227,6 +227,129 @@ fn expand_test(mut module: syn::Path, f: ItemFn) -> syn::Result<TokenStream2> {
     })
 }
 
+/// A `#[test]` that checks properties with a model checker.
+///
+/// `#[koel::formal(fifo::<8>, prove)] fn fifo_ok() {}` checks the properties of
+/// `fifo::<8>::circuit()` with every input free. A harness takes a parameter
+/// instead: `#[koel::formal(prove)] fn env(f: &mut Formal<Ric3>) { .. }` runs the
+/// body in a fresh circuit and checks its properties with the checker in the type.
+/// The mode is `bmc = N` (the default, with N = 20), `prove` or `cover = N`.
+/// With a module, `checker = C` picks the checker (default `Ric3`).
+#[proc_macro_attribute]
+pub fn formal(attr: TokenStream, item: TokenStream) -> TokenStream {
+    let f = syn::parse_macro_input!(item as ItemFn);
+    expand_formal(attr.into(), f)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+fn expand_formal(attr: TokenStream2, f: ItemFn) -> syn::Result<TokenStream2> {
+    let mut module: Option<syn::Path> = None;
+    let mut mode = quote!(::koel::formal::Mode::Bmc { depth: 20 });
+    let mut checker: Option<syn::Path> = None;
+    let parser = |input: syn::parse::ParseStream| {
+        while !input.is_empty() {
+            let fork = input.fork();
+            let key = fork.parse::<Ident>().ok().map(|i| i.to_string());
+            let is_key = fork.peek(Token![=]) || fork.peek(Token![,]) || fork.is_empty();
+            match key.as_deref() {
+                Some("prove") if is_key => {
+                    input.parse::<Ident>()?;
+                    mode = quote!(::koel::formal::Mode::Prove);
+                }
+                Some(k @ ("bmc" | "cover")) if is_key => {
+                    input.parse::<Ident>()?;
+                    input.parse::<Token![=]>()?;
+                    let depth: syn::LitInt = input.parse()?;
+                    mode = if k == "bmc" {
+                        quote!(::koel::formal::Mode::Bmc { depth: #depth })
+                    } else {
+                        quote!(::koel::formal::Mode::Cover { depth: #depth })
+                    };
+                }
+                Some("checker") if is_key => {
+                    input.parse::<Ident>()?;
+                    input.parse::<Token![=]>()?;
+                    checker = Some(input.parse()?);
+                }
+                _ if module.is_none() => module = Some(input.parse()?),
+                _ => {
+                    return Err(input.error(
+                        "koel: expected `bmc = N`, `prove`, `cover = N` or `checker = ..`",
+                    ));
+                }
+            }
+            if !input.is_empty() {
+                input.parse::<Token![,]>()?;
+            }
+        }
+        Ok(())
+    };
+    syn::parse::Parser::parse2(parser, attr)?;
+
+    let ItemFn {
+        attrs,
+        vis,
+        sig,
+        block,
+    } = &f;
+    let name = &sig.ident;
+    let test = quote!(::core::concat!(
+        ::core::module_path!(),
+        "::",
+        ::core::stringify!(#name)
+    ));
+    let call = match (module, sig.inputs.len()) {
+        (Some(mut module), 0) => {
+            if !block.stmts.is_empty() {
+                return Err(Error::new_spanned(
+                    block,
+                    "koel: a formal check of a module has an empty body",
+                ));
+            }
+            let last = module.segments.last_mut().unwrap();
+            let generics = match std::mem::replace(&mut last.arguments, syn::PathArguments::None) {
+                syn::PathArguments::AngleBracketed(a) => {
+                    let args = a.args;
+                    quote!(::<#args>)
+                }
+                _ => quote!(),
+            };
+            let checker = checker.map_or(quote!(::koel::formal::Ric3), |c| quote!(#c));
+            quote!(::koel::formal::run::<#checker>(&#module::circuit #generics (), #mode, #test);)
+        }
+        (None, 1) => {
+            if let Some(c) = checker {
+                return Err(Error::new_spanned(
+                    c,
+                    "koel: a harness takes its checker from its parameter type, `Formal<C>`",
+                ));
+            }
+            let mut body = f.clone();
+            body.attrs.clear();
+            body.vis = syn::Visibility::Inherited;
+            body.sig.ident = format_ident!("__koel_body");
+            quote! {
+                #body
+                ::koel::formal::run_harness(::core::stringify!(#name), #mode, #test, __koel_body);
+            }
+        }
+        _ => {
+            return Err(Error::new_spanned(
+                sig,
+                "koel: a formal test names a module and takes no parameter, or is a harness with one parameter `f: &mut Formal<Ric3>`",
+            ));
+        }
+    };
+    Ok(quote! {
+        #[::core::prelude::v1::test]
+        #(#attrs)*
+        #vis fn #name() {
+            #call
+        }
+    })
+}
+
 const NAME_HINT: &str =
     "bind it with `let` first, or name the outputs with `#[koel::module(outputs(..))]`";
 

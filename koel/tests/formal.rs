@@ -2,6 +2,8 @@
 
 #[path = "../examples/counter.rs"]
 mod counter_ex;
+#[path = "../examples/fifo.rs"]
+mod fifo_ex;
 #[path = "../examples/fsm.rs"]
 mod fsm_ex;
 #[path = "../examples/memory.rs"]
@@ -12,7 +14,7 @@ mod sram_ex;
 use std::process::Command;
 
 use koel::Circuit;
-use koel::formal::{Mode, Ric3, Verdict, btor2};
+use koel::formal::{Formal, Mode, Ric3, Verdict, btor2, props};
 use koel::prelude::*;
 
 /// Parse and randomly simulate the model with `btorsim` if it is installed.
@@ -234,4 +236,56 @@ fn ops_match_their_docs() {
     assert!(matches!(v[..], [Verdict::Proven]), "{v:?}");
     let v = ric3(&c, Mode::Cover { depth: 1 }).unwrap();
     assert!(matches!(v[..], [Verdict::Reached { .. }]), "{v:?}");
+}
+
+#[test]
+fn fifo_simulates() {
+    fifo_ex::check();
+}
+
+// Form A: the module's own properties, every input free, its assumes applied.
+#[koel::formal(fifo_ex::fifo::<8>, prove)]
+fn fifo_proves() {}
+
+#[koel::formal(fifo_ex::fifo::<8>, cover = 6, checker = Ric3)]
+fn fifo_fills_up() {}
+
+// Form B: a harness. The FIFO's own assumes become asserts here, so the
+// harness has to keep its side of the contract.
+#[koel::formal(prove)]
+fn fifo_in_a_harness(f: &mut Formal<Ric3>) {
+    let push: Signal<1> = f.any();
+    let pop: Signal<1> = f.any();
+    let q = fifo_ex::fifo::<8>(f.clock(), f.reset(), push, pop, f.any());
+    let p = props(&f.spec());
+    p.assume("push_only_with_room", !(q.full & push));
+    p.assume("pop_only_with_data", !(q.empty & pop));
+    p.assert("full_is_four", q.full.eq(q.count.eq(4)));
+}
+
+#[koel::formal(bmc = 10)]
+#[should_panic(expected = "`no_pop_when_empty` fails after 1 cycles")]
+fn fifo_contract_checked_in_a_harness(f: &mut Formal<Ric3>) {
+    let q = fifo_ex::fifo::<8>(f.clock(), f.reset(), f.any(), f.any(), f.any());
+    let p = props(&f.spec());
+    p.assume("push_only_with_room", !q.full);
+}
+
+#[koel::formal(prove)]
+fn counter_in_a_harness(f: &mut Formal<Ric3>) {
+    let limit: Signal<8> = f.any_const();
+    let count = counter_ex::counter(f.clock(), f.reset(), f.any());
+    let p = props(&f.spec());
+    p.assume("limit_small", limit.lt(100));
+    p.cover("passes_limit", count.gt(limit));
+    p.assert("byte", count.le(255));
+}
+
+#[koel::formal(cover = 120)]
+fn counter_covers_in_a_harness(f: &mut Formal<Ric3>) {
+    let limit: Signal<8> = f.any_const();
+    let count = counter_ex::counter(f.clock(), f.reset(), f.any());
+    let p = props(&f.spec());
+    p.assume("limit_small", limit.lt(100));
+    p.cover("passes_limit", count.gt(limit) & limit.gt(90));
 }
