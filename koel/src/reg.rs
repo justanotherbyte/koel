@@ -77,6 +77,12 @@ impl<D: Domain> RegSpec<D> {
     }
 }
 
+impl<D> RegSpec<D> {
+    pub(crate) fn parts(&self) -> (Raw, Option<Raw>) {
+        (self.clock, self.reset)
+    }
+}
+
 /// A pending (unassigned) register node of width `w`.
 pub(crate) fn new_reg<D>(spec: &RegSpec<D>, w: usize, async_reg: bool) -> Raw {
     with_builder(|b| {

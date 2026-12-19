@@ -20,6 +20,7 @@ impl Circuit {
         let (name, nodes) = ir::elaborate(name, f);
         check_assigned(&nodes);
         check_widths(&nodes);
+        check_property_names(&nodes);
         let live = live_nodes(&nodes);
         let order = topo_sort(&nodes, &live);
         let names = unique_names(&nodes, &order);
@@ -61,8 +62,15 @@ fn check_widths(nodes: &[Node]) {
     }
 }
 
+fn check_property_names(nodes: &[Node]) {
+    let mut seen = HashSet::new();
+    for (name, ..) in nodes.iter().filter_map(|n| n.op.property()) {
+        assert!(seen.insert(name), "koel: duplicate property name `{name}`");
+    }
+}
+
 /// Dead-code elimination: everything reachable from outputs, plus all input
-/// ports and extern instances, whose side effects koel can't see.
+/// ports, extern instances, whose side effects koel can't see, and properties.
 fn live_nodes(nodes: &[Node]) -> Vec<bool> {
     let mut live = vec![false; nodes.len()];
     let mut stack: Vec<NodeId> = (0..nodes.len())
@@ -70,7 +78,7 @@ fn live_nodes(nodes: &[Node]) -> Vec<bool> {
             matches!(
                 nodes[i].op,
                 Op::Output(_) | Op::Input(_) | Op::Instance { .. }
-            )
+            ) || nodes[i].op.property().is_some()
         })
         .map(NodeId)
         .collect();
@@ -139,7 +147,7 @@ fn topo_sort(nodes: &[Node], live: &[bool]) -> Vec<NodeId> {
 }
 
 /// Ports keep their names, user names are kept or suffixed `_1`, `_2`, ...,
-/// unnamed nodes get `_t<N>`.
+/// unnamed nodes get `_t<N>`. Properties get no name, so they never change the HDL.
 fn unique_names(nodes: &[Node], order: &[NodeId]) -> Vec<String> {
     let mut names = vec![String::new(); nodes.len()];
     let mut used = HashSet::new();
@@ -151,7 +159,7 @@ fn unique_names(nodes: &[Node], order: &[NodeId]) -> Vec<String> {
     }
     let mut t = 0;
     for &id in order {
-        if !names[id.0].is_empty() {
+        if !names[id.0].is_empty() || nodes[id.0].op.property().is_some() {
             continue;
         }
         let name = match &nodes[id.0].name {

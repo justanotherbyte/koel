@@ -89,7 +89,7 @@ impl Index {
         let mut ids = HashMap::new();
         for &id in &circuit.order {
             let n = circuit.node(id);
-            if matches!(n.op, Op::Mem { .. } | Op::Instance { .. }) {
+            if matches!(n.op, Op::Mem { .. } | Op::Instance { .. }) || n.op.property().is_some() {
                 continue;
             }
             let name = circuit.names[id.0].clone();

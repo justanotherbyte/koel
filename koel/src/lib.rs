@@ -44,6 +44,7 @@ mod comparison;
 #[cfg(doctest)]
 mod compile_fail;
 mod domain;
+pub mod formal;
 pub mod hdl;
 mod interface;
 pub mod ir;
@@ -150,6 +151,13 @@ pub mod __private {
                 })
                 .collect()
         })
+    }
+
+    pub use crate::ir::ModuleScope;
+
+    /// Called by a module's `circuit()`: the module body it runs next is the top.
+    pub fn enter_top() {
+        with_builder(|b| b.top_pending = true);
     }
 
     pub use crate::interface::port_name;
