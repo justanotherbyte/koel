@@ -131,7 +131,7 @@ fn replay(circuit: &Circuit, property: &str, trace: &Trace, vcd: &std::path::Pat
     } else if derived_reset(circuit) {
         format!(
             "the condition is {got} when replayed into {vcd}: a register's reset is not an \
-             input, so replay can't start it at its reset value"
+             input, so replay may not have started it at its reset value"
         )
     } else if !trace.init.is_empty() {
         format!(
