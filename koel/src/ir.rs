@@ -80,6 +80,53 @@ pub enum Op {
     /// inputs: [instance]. The output port of that name.
     InstanceOut(String),
     Output(String),
+    /// Formal properties. inputs: `[cond]`, one bit. Width 0: no value, only a check.
+    /// `depth` is the module nesting depth at creation, 0 for the top.
+    Assert {
+        name: String,
+        clock: NodeId,
+        reset: Option<NodeId>,
+        depth: usize,
+    },
+    Assume {
+        name: String,
+        clock: NodeId,
+        reset: Option<NodeId>,
+        depth: usize,
+    },
+    Cover {
+        name: String,
+        clock: NodeId,
+        reset: Option<NodeId>,
+        depth: usize,
+    },
+}
+
+impl Op {
+    /// `(name, clock, reset, depth)` of an `Assert`, `Assume` or `Cover`.
+    pub fn property(&self) -> Option<(&str, NodeId, Option<NodeId>, usize)> {
+        match self {
+            Op::Assert {
+                name,
+                clock,
+                reset,
+                depth,
+            }
+            | Op::Assume {
+                name,
+                clock,
+                reset,
+                depth,
+            }
+            | Op::Cover {
+                name,
+                clock,
+                reset,
+                depth,
+            } => Some((name, *clock, *reset, *depth)),
+            _ => None,
+        }
+    }
 }
 
 pub type Inputs = SmallVec<[NodeId; 3]>;
@@ -103,7 +150,10 @@ impl Node {
                 ..
             } => [Some(*clock), *reset, *enable],
             Op::Mem { clock, .. } => [*clock, None, None],
-            _ => [None; 3],
+            op => match op.property() {
+                Some((_, clock, reset, _)) => [Some(clock), reset, None],
+                None => [None; 3],
+            },
         };
         self.inputs
             .iter()
@@ -138,7 +188,7 @@ pub(crate) fn mask(width: usize) -> u64 {
 /// Width rules for one node. Pending nodes skip input checks.
 pub(crate) fn check_node(id: NodeId, node: &Node, nodes: &[Node]) -> Result<(), String> {
     let w = node.width;
-    if w == 0 && !matches!(node.op, Op::Instance { .. }) {
+    if w == 0 && !matches!(node.op, Op::Instance { .. }) && node.op.property().is_none() {
         return Err(format!("{} has width 0", node.describe(id)));
     }
     let iw: SmallVec<[usize; 3]> = node.inputs.iter().map(|i| nodes[i.0].width).collect();
@@ -191,6 +241,11 @@ pub(crate) fn check_node(id: NodeId, node: &Node, nodes: &[Node]) -> Result<(), 
             iw.len() == 1 && matches!(nodes[node.inputs[0].0].op, Op::Instance { .. })
         }
         Op::Wire | Op::Output(_) => iw.is_empty() || iw[..] == [w],
+        Op::Assert { clock, reset, .. }
+        | Op::Assume { clock, reset, .. }
+        | Op::Cover { clock, reset, .. } => {
+            w == 0 && iw[..] == [1] && width1(&Some(*clock)) && width1(reset)
+        }
     };
     if ok {
         Ok(())
@@ -214,6 +269,10 @@ pub(crate) struct Builder {
     pub(crate) name: String,
     pub(crate) nodes: Vec<Node>,
     dedup: HashMap<(Op, Inputs, usize), NodeId>,
+    /// Module bodies entered below the top one. Properties record it.
+    pub(crate) depth: usize,
+    /// Set by a module's `circuit()`: the next module body entered is the top.
+    pub(crate) top_pending: bool,
 }
 
 impl Builder {
@@ -255,7 +314,7 @@ impl Builder {
                 | Op::Mem { .. }
                 | Op::Wire
                 | Op::Instance { .. }
-        );
+        ) && node.op.property().is_none();
         if pure {
             let key = (node.op.clone(), node.inputs.clone(), width);
             if let Some(&old) = self.dedup.get(&key) {
@@ -270,6 +329,28 @@ impl Builder {
     pub(crate) fn node_mut(&mut self, r: Raw) -> &mut Node {
         let id = self.own(r);
         &mut self.nodes[id.0]
+    }
+}
+
+/// Held while a `#[koel::module]` body runs, so properties know their nesting depth.
+/// The first body under `circuit()` is the top and stays at depth 0.
+#[doc(hidden)]
+pub struct ModuleScope(bool);
+
+impl ModuleScope {
+    pub fn enter() -> ModuleScope {
+        with_builder(|b| {
+            let nested = !std::mem::take(&mut b.top_pending);
+            b.depth += nested as usize;
+            ModuleScope(nested)
+        })
+    }
+}
+
+impl Drop for ModuleScope {
+    fn drop(&mut self) {
+        let nested = self.0 as usize;
+        try_with_builder(|b| b.depth -= nested);
     }
 }
 
@@ -305,6 +386,8 @@ pub(crate) fn elaborate(name: &str, f: impl FnOnce()) -> (String, Vec<Node>) {
             name: name.into(),
             nodes: Vec::new(),
             dedup: HashMap::new(),
+            depth: 0,
+            top_pending: false,
         })
     });
     let _pop = Pop;

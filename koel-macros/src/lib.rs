@@ -122,6 +122,10 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
 
     comparisons::Comparisons.visit_block_mut(&mut f.block);
     NameLets.visit_block_mut(&mut f.block);
+    f.block.stmts.insert(
+        0,
+        parse_quote!(let __koel_scope = ::koel::__private::ModuleScope::enter();),
+    );
 
     let vis = &f.vis;
     let fname = &f.sig.ident;
@@ -153,6 +157,7 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
             pub fn circuit #impl_g () -> ::koel::Circuit #where_g {
                 // shortcut: every generic instance shares the fn name; add the const args to it once submodules exist.
                 ::koel::Circuit::build(#fname_str, || {
+                    ::koel::__private::enter_top();
                     #(#inputs)*
                     #bind
                     #(::koel::Interface::output_ports(#outs, #names);)*

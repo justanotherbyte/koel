@@ -147,7 +147,13 @@ impl Dialect {
 
         for id in &circuit.order {
             match circuit.node(*id).op {
-                Op::Input(_) | Op::Output(_) | Op::Instance { .. } => {}
+                // Properties are for formal tools only.
+                Op::Input(_)
+                | Op::Output(_)
+                | Op::Instance { .. }
+                | Op::Assert { .. }
+                | Op::Assume { .. }
+                | Op::Cover { .. } => {}
                 Op::Mem {
                     addr_bits,
                     ref init,
@@ -177,6 +183,7 @@ impl Dialect {
             let n = circuit.node(*id);
             let a = |i: usize| name(&n.inputs[i]);
             let expr = match &n.op {
+                Op::Assert { .. } | Op::Assume { .. } | Op::Cover { .. } => continue,
                 Op::Input(_)
                 | Op::Reg { .. }
                 | Op::Mem { .. }
