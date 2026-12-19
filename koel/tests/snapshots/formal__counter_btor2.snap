@@ -1,0 +1,17 @@
+---
+source: koel/tests/formal.rs
+expression: m.text
+---
+1 sort bitvec 1
+2 input 1 rst
+3 input 1 en
+4 sort bitvec 8
+5 consth 4 0
+6 state 4 count
+7 init 4 6 5
+8 consth 4 1
+9 add 4 6 8
+10 ite 4 3 9 6
+11 consth 4 0
+12 ite 4 2 11 10
+13 next 4 6 12

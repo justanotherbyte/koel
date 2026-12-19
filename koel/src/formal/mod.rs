@@ -16,6 +16,8 @@
 //!
 //! A property is ignored on cycles where its spec's reset is high.
 
+pub mod btor2;
+
 use crate::domain::Domain;
 use crate::ir::{Op, Raw, with_builder};
 use crate::reg::RegSpec;
