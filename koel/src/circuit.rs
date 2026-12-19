@@ -17,10 +17,10 @@ impl Circuit {
     /// Elaborate `f` into a circuit. Signals created inside `f` belong to it.
     /// Panics with a `koel:` message on any elaboration error.
     pub fn build(name: &str, f: impl FnOnce()) -> Circuit {
-        let (name, nodes) = ir::elaborate(name, f);
+        let (name, mut nodes) = ir::elaborate(name, f);
         check_assigned(&nodes);
         check_widths(&nodes);
-        check_property_names(&nodes);
+        check_property_names(&mut nodes);
         let live = live_nodes(&nodes);
         let order = topo_sort(&nodes, &live);
         let names = unique_names(&nodes, &order);
@@ -62,10 +62,35 @@ fn check_widths(nodes: &[Node]) {
     }
 }
 
-fn check_property_names(nodes: &[Node]) {
-    let mut seen = HashSet::new();
-    for (name, ..) in nodes.iter().filter_map(|n| n.op.property()) {
-        assert!(seen.insert(name), "koel: duplicate property name `{name}`");
+/// Top-level property names must be unique. A module called more than once
+/// repeats its own names, so a nested property whose name is taken gets `_1`, `_2`, ...
+fn check_property_names(nodes: &mut [Node]) {
+    let mut used = HashSet::new();
+    for (name, _, _, depth) in nodes.iter().filter_map(|n| n.op.property()) {
+        if depth == 0 {
+            assert!(
+                used.insert(name.to_string()),
+                "koel: duplicate property name `{name}`"
+            );
+        }
+    }
+    for n in nodes.iter_mut() {
+        let (Op::Assert { name, depth, .. }
+        | Op::Assume { name, depth, .. }
+        | Op::Cover { name, depth, .. }) = &mut n.op
+        else {
+            continue;
+        };
+        if *depth == 0 {
+            continue;
+        }
+        if used.contains(name.as_str()) {
+            *name = (1..)
+                .map(|k| format!("{name}_{k}"))
+                .find(|c| !used.contains(c))
+                .unwrap();
+        }
+        used.insert(name.clone());
     }
 }
 

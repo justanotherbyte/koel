@@ -199,6 +199,18 @@ mod tests {
     }
 
     #[test]
+    fn module_called_twice_gets_suffixed_property_names() {
+        let c = Circuit::build("h", || {
+            let clk: Clock = input("clk");
+            output("x", outer(clk, input("a")));
+            output("y", outer(clk, input("b")));
+        });
+        let mut names: Vec<_> = properties(&c).into_iter().map(|(n, _)| n).collect();
+        names.sort();
+        assert_eq!(names, ["inner_a", "inner_a_1", "outer_a", "outer_a_1"]);
+    }
+
+    #[test]
     fn nesting_depth_recorded() {
         let expect = |d: usize| vec![("outer_a".to_string(), d), ("inner_a".to_string(), d + 1)];
         let mut got = properties(&outer::circuit());

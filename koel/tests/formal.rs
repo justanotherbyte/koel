@@ -189,6 +189,18 @@ fn bmc_pass_is_bounded() {
 }
 
 #[test]
+fn bmc_with_nothing_to_check_is_bounded() {
+    let c = Circuit::build("cover_only", || {
+        let spec: RegSpec = RegSpec::new(input("clk"));
+        props(&spec).cover("any", input("a"));
+    });
+    let Some(v) = ric3(&c, Mode::Bmc { depth: 4 }) else {
+        return;
+    };
+    assert!(matches!(v[..], [Verdict::HoldsTo(4)]), "{v:?}");
+}
+
+#[test]
 fn covers_reached_or_bounded() {
     let Some(v) = ric3(&counter_with(255, false), Mode::Cover { depth: 10 }) else {
         return;
