@@ -1,5 +1,8 @@
 # Elaboration errors
 
+> [!WARNING]
+> These docs haven't been written yet. Expect them to be incomplete and likely incorrect.
+
 koel checks a circuit while `circuit()` or `Circuit::build` runs. A failed check panics with a message that starts with `koel:`. Named signals appear in backticks; unnamed ones appear as `#<node> (<op>)`.
 
 ## Width mismatch

@@ -1,5 +1,8 @@
 # Verilog and SystemVerilog output
 
+> [!WARNING]
+> These docs haven't been written yet. Expect them to be incomplete and likely incorrect.
+
 Both backends implement `HDLTransformer` and return one module as a `String`. You can generate both files from the same circuit.
 
 ```rust

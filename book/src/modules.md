@@ -1,5 +1,8 @@
 # Modules
 
+> [!WARNING]
+> These docs haven't been written yet. Expect them to be incomplete and likely incorrect.
+
 A module is a Rust function marked `#[koel::module]`:
 
 ```rust

@@ -1,5 +1,8 @@
 # koel
 
+> [!WARNING]
+> These docs haven't been written yet. Expect them to be incomplete and likely incorrect.
+
 koel is a Rust library for describing hardware. You write a Rust function that takes and returns `Signal`s. Running it builds a circuit graph. koel checks the graph, then prints it as Verilog or steps it in a simulator.
 
 ```rust

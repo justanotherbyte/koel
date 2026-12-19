@@ -1,5 +1,8 @@
 # Signals
 
+> [!WARNING]
+> These docs haven't been written yet. Expect them to be incomplete and likely incorrect.
+
 `Signal<W>` is a handle to a `W`-bit value in the circuit being built. It is `Copy`, so pass it around freely. Creating a signal adds a node to the graph; it computes nothing.
 
 `W` is a const generic of at least 1, with no upper limit.

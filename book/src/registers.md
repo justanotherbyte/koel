@@ -1,5 +1,8 @@
 # Registers and clocks
 
+> [!WARNING]
+> These docs haven't been written yet. Expect them to be incomplete and likely incorrect.
+
 koel has no implicit clock. Every register names its clock, and optionally its reset, through a `RegSpec`.
 
 ## Clock, Reset and RegSpec

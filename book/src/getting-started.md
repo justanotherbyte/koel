@@ -1,5 +1,8 @@
 # Getting started
 
+> [!WARNING]
+> These docs haven't been written yet. Expect them to be incomplete and likely incorrect.
+
 koel needs Rust 1.89 or newer (edition 2024). It is not on crates.io yet, so add it from git:
 
 ```sh

@@ -1,5 +1,8 @@
 # Clock domains
 
+> [!WARNING]
+> These docs haven't been written yet. Expect them to be incomplete and likely incorrect.
+
 Every `Signal` carries a clock domain in its type: `Signal<W, D>`. `D` defaults to `Sys`, so `Signal<8>` is `Signal<8, Sys>` and single-clock designs never mention domains. The domain exists only in Rust types. The Verilog does not change.
 
 ## Declaring domains

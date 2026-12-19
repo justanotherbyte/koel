@@ -1,5 +1,8 @@
 # Adder
 
+> [!WARNING]
+> These docs haven't been written yet. Expect them to be incomplete and likely incorrect.
+
 A 4-bit adder with carry out, checked against Rust arithmetic for all 256 input pairs.
 
 ```sh

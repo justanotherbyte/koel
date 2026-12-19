@@ -1,5 +1,8 @@
 # Simulation
 
+> [!WARNING]
+> These docs haven't been written yet. Expect them to be incomplete and likely incorrect.
+
 koel simulates a circuit by handing its Verilog to a real simulator. `Dut<S>` (device under test) runs one circuit on backend `S`:
 
 | Backend | Needs | Build per circuit | Good for |
