@@ -6,7 +6,7 @@
   --paper-2: #f2ede4;
   --ink: #0b0b0c;
   --ink-2: #48443e;
-  --ink-3: #77726a;
+  --ink-3: #625d57;
   --hair: #ddd6ca;
   --red: #b3261e;
   --red-text: #b3261e;
@@ -70,7 +70,7 @@
 :root {
   --mono-font: "Fragment Mono", ui-monospace, monospace;
   --code-font-size: 0.875em;
-  --content-max-width: 760px;
+  --content-max-width: 72ch;
   --menu-bar-height: 72px;
   --r-s: 8px;
   --r-m: 12px;
@@ -82,12 +82,13 @@ body { font-size: 1.7rem; line-height: 1.6; }
 :focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
 
 /* Headings: weight 500 with tight tracking, as on the landing page. */
-.content h1, .content h2, .content h3, .content h4 { font-weight: 500; letter-spacing: -0.02em; line-height: 1.1; }
+.content h1, .content h2, .content h3, .content h4 { font-weight: 500; letter-spacing: -0.02em; line-height: 1.15; text-wrap: balance; }
 .content h1 { font-size: clamp(3.4rem, 3.8vw, 4.8rem); margin: 3.2rem 0 2rem; }
 .content h2 { font-size: 2.8rem; margin-top: 5.6rem; }
 .content h3 { font-size: 2.2rem; font-weight: 600; letter-spacing: -0.005em; }
 .content main a.header { color: inherit; }
 .content p, .content li { color: var(--ink-2); }
+.content p { text-wrap: pretty; overflow-wrap: anywhere; }
 .content strong { color: var(--ink); }
 
 .content a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.22em; }
@@ -145,11 +146,20 @@ blockquote p { margin: 0.4rem 0; }
 .coal .koel-home .on-dark, .navy .koel-home .on-dark, .ayu .koel-home .on-dark { display: block; }
 .koel-sep { width: 1px; height: 22px; background: var(--edge); }
 
+@media (max-width: 540px) {
+  .menu-title { font-size: 0; gap: 0; }
+  .koel-sep { display: none; }
+  .koel-home img { height: clamp(20px, 6vw, 30px); }
+  .right-buttons { margin-inline: 5px; }
+  pre > .hljs { padding: 1.4rem !important; }
+}
+
 /* Sidebar: same paper as the page, hairline edge, lilac pill on the current chapter. */
 .sidebar { font-size: 1.55rem; border-inline-end: 1px solid var(--edge); }
 .sidebar .sidebar-scrollbox { padding: 2.4rem 1.6rem; }
 .chapter li.part-title {
-  font: 400 1.3rem var(--mono-font);
+  font-size: 1.5rem;
+  font-weight: 600;
   color: var(--ink-3);
   margin: 2.4rem 0 0.4rem;
 }

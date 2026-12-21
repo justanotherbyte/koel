@@ -55,7 +55,7 @@ SLIDES = [
     ("systolic", "Systolic array", "A 2×2 systolic array in Rust", "Each cell multiplies with a shift-and-add loop that Rust unrolls, then accumulates."),
 ]
 
-RS_KW = r"\b(pub|fn|let|mut|const|for|in|use|impl|return|as)\b"
+RS_KW = r"\b(pub|fn|enum|let|mut|const|for|in|use|impl|return|as)\b"
 RS_TY = r"\b(Signal|Clock|Reset|RegSpec|Reg|Wire|Mem|Vec|u64|usize)\b"
 V_KW = r"\b(module|endmodule|input|output|wire|reg|assign|always|posedge|begin|end|if|else)\b"
 
@@ -100,7 +100,7 @@ def slide(i, key, _tab, title, desc):
     return f'''<div class="slide" id="ex-{key}" role="group" aria-roledescription="slide" aria-label="{i + 1} of {len(SLIDES)}: {title}"{' inert' if i else ''}>
       <div class="ex-head">
         <div>
-          <h3>{title}</h3>
+          <h2>{title}</h2>
           <p>{desc}</p>
         </div>
         <svg class="block" viewBox="0 0 520 170" role="img" aria-label="{label}">{defs}{body}

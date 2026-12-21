@@ -5,6 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>koel · hardware in Rust</title>
 <meta name="description" content="koel is an embedded DSL for describing digital circuits in Rust and generating Verilog.">
+<link rel="canonical" href="https://koel.viswa.space/">
+<link rel="alternate" type="text/markdown" href="/index.md">
+<link rel="help" type="text/plain" href="/llms.txt" title="Koel documentation index">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "Koel",
+  "url": "https://koel.viswa.space/",
+  "description": "A Rust library for designing and simulating digital circuits and generating Verilog and SystemVerilog.",
+  "programmingLanguage": "Rust",
+  "codeRepository": "https://github.com/justanotherbyte/koel",
+  "subjectOf": { "@type": "TechArticle", "name": "The koel book", "url": "https://koel.viswa.space/docs/" }
+}
+</script>
 <meta property="og:title" content="koel · hardware in Rust">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://koel.viswa.space/og.png">
@@ -12,6 +27,16 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="koel — Design hardware in Rust. A close-up of a chip.">
 <meta name="twitter:card" content="summary_large_image">
+<script
+  src="https://cdn.databuddy.cc/databuddy.js"
+  data-client-id="1ffc7389-52fc-4be7-87af-59f405adcdf0"
+  data-track-outgoing-links="true"
+  data-track-web-vitals="true"
+  data-track-errors="true"
+  data-track-attributes="true"
+  crossorigin="anonymous"
+  async
+></script>
 <meta name="theme-color" content="#fbf8f3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1c2029" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -24,7 +49,7 @@
   --paper-2: #f2ede4;
   --ink: #0b0b0c;
   --ink-2: #48443e;
-  --ink-3: #77726a;
+  --ink-3: #625d57;
   --rule: #0b0b0c;
   --hair: #ddd6ca;
   --edge: color-mix(in oklab, var(--ink) 18%, var(--paper));
@@ -35,7 +60,6 @@
   --lav: #e3d5f4;
   --lav-ink: #6b4f95;
   --wire: #a8341f;
-  --wave-lilac: #7a5aa8;
   --on-red: #fff;
   --panel-v: #efe6f6;
   /* features band: a faint lilac wash, so it reads as koel's second colour, not grey */
@@ -44,7 +68,7 @@
   --gutter: clamp(16px, 3vw, 44px);
   --r-s: 8px;   /* buttons, controls */
   --r-m: 12px;  /* panels */
-  --r-l: 20px;  /* the install band */
+  --r-l: 16px;  /* the install band */
   --max: 1440px;
   --section: clamp(72px, 8vw, 112px);
   color-scheme: light;
@@ -60,20 +84,18 @@
     --rule: color-mix(in oklab, var(--ink) 45%, var(--paper));
     --hair: #2a2f38;
     --red: #e5432e;
-    --red-hi: #f0604c;
-    --red-text: #f26a55; /* 6.3:1 on paper; --red stays for fills */
+    --red-hi: #c63324;
+    --on-red: #faf2ee;
+    --red-text: #f26a55;
     --band: #1f1b2e;
     --lav: #463c60;
     --lav-ink: #b9a3e0;
     --wire: var(--red-text);
-    --wave-lilac: #a58bd6;
-    --on-red: #0e1116;
     --panel-v: #1a1724;
     --wash: color-mix(in oklab, var(--lav) 28%, var(--paper));
     color-scheme: dark;
   }
-  .cta-art { opacity: .35; }
-  :root .code .ln { opacity: 1; }
+  .cta-art { opacity: .55; }
 }
 * { box-sizing: border-box; }
 body {
@@ -92,11 +114,11 @@ code, pre { font-family: "Fragment Mono", ui-monospace, monospace; font-variant-
 .wrap { max-width: var(--max); margin: 0 auto; padding-inline: var(--gutter); }
 
 /* Nav */
-.nav { display: flex; align-items: center; height: 96px; border-bottom: 1px solid var(--edge); }
+.nav { display: flex; align-items: center; min-height: 96px; padding: 12px 0; border-bottom: 1px solid var(--edge); }
 .logo img { display: block; height: 44px; width: auto; }
 .nav nav { margin-left: auto; }
 .nav ul { display: flex; gap: clamp(20px, 3.5vw, 56px); margin: 0 0 0 auto; padding: 0; list-style: none; font-size: 17px; font-weight: 500; }
-.nav a { text-decoration: none; }
+.nav a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 .nav a:hover { text-decoration: underline; }
 .nav svg { width: 14px; height: 14px; margin-left: 4px; vertical-align: -1px; }
 
@@ -106,68 +128,58 @@ code, pre { font-family: "Fragment Mono", ui-monospace, monospace; font-variant-
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: clamp(32px, 5vw, 80px);
   align-items: start;
-  padding-block: clamp(36px, 4.5vw, 64px) clamp(36px, 4vw, 56px);
+  padding-block: clamp(32px, 3vw, 44px) clamp(48px, 5vw, 76px);
 }
-.hero-copy { display: flex; flex-direction: column; padding-top: clamp(0px, 2.5vw, 40px); }
+.hero-art { display: block; width: 94%; aspect-ratio: 456 / 348; height: auto; justify-self: start; }
+@media (prefers-color-scheme: light) {
+  .hero-art { opacity: .65; }
+}
+.hero-copy { display: flex; flex-direction: column; padding-top: clamp(44px, 4vw, 60px); }
 h1 {
   margin: 0;
-  font-size: clamp(3.25rem, 4.4vw, 4rem);
+  font-size: clamp(2.5rem, 4.4vw, 4rem);
   line-height: 1.02;
   font-weight: 500;
   letter-spacing: -0.025em;
+  text-wrap: balance;
 }
 .lede { margin: 28px 0 0; max-width: 34ch; font-size: clamp(19px, 1.6vw, 23px); line-height: 1.45; font-weight: 400; color: var(--ink-2); text-wrap: pretty; }
 .cta {
   display: inline-flex; align-items: center; align-self: flex-start;
   margin-top: 36px; height: 58px; padding: 0 30px;
-  background: var(--red); color: var(--on-red); text-decoration: none;
+  color: var(--on-red); text-decoration: none;
   font: 500 clamp(17px, 1.4vw, 20px)/1 "Familjen Grotesk", sans-serif;
   border-radius: var(--r-s);
-  transition: background .2s;
 }
-.cta:hover { background: var(--red-hi); }
+.cta, .guide {
+  background-color: color-mix(in srgb, var(--red) 82%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px 0 #fff5, inset 0 0 0 1px #fff2;
+  transition: background-color .2s;
+}
+.cta:hover, .guide:hover {
+  background-color: color-mix(in srgb, var(--red-hi) 94%, transparent);
+}
 .cta { gap: 14px; }
 .cta svg, .guide svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
 .cta:active { transform: translateY(1px); }
 
 main { overflow-x: clip; }
 
-/* Pipeline figure: the loop bound in the code drives the register drawing */
-.pipe { margin: 0; min-width: 0; }
-.pipe-code { margin: 0 0 4px; padding-left: 16px; border-left: 1px solid var(--hair); overflow-x: auto; color: var(--ink-3); font-size: clamp(12.5px, 1.05vw, 14.5px); line-height: 1.6; }
-.pipe-code .kw { color: var(--ink-2); font-weight: 400; }
-.pipe-code .ty, .pipe-code .cm { color: inherit; }
-.bound { display: inline-block; min-width: 1ch; color: var(--red-text); font-weight: 600; }
-.reg-call { background: var(--lav); color: var(--ink); padding: 1px 3px; margin-inline: -3px; border-radius: 4px; }
-.pipe-svg { display: block; width: 100%; height: auto; overflow: visible; }
-.pipe-svg .wire { fill: none; stroke: var(--ink); stroke-width: 1.4; }
-.pipe-svg .reg rect { rx: 6px; fill: var(--lav); stroke: var(--ink); stroke-width: 1.4; }
-.pipe-svg .reg path { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-linejoin: round; }
-.pipe-svg .reg.new rect, .pipe-svg .reg.new path { stroke: var(--red-text); stroke-width: 2.2; }
-.pipe-svg .reg text { font: 500 14px "Fragment Mono", monospace; fill: var(--ink); }
-.pipe-svg .brace { fill: none; stroke: var(--red-text); stroke-width: 1.4; }
-.pipe-svg .lbl { font: 400 15px "Fragment Mono", monospace; fill: var(--ink); }
-.pipe-svg .loop { font: 500 14px "Fragment Mono", monospace; fill: var(--red-text); }
-.pipe-svg .dot { fill: var(--ink); }
-.pipe-foot { display: flex; align-items: center; gap: 14px 28px; margin-top: 14px; flex-wrap: wrap; }
-.stepper { display: inline-flex; align-items: stretch; border: 1px solid var(--ink); border-radius: var(--r-s); overflow: hidden; font: 500 15px "Familjen Grotesk", sans-serif; }
-.stepper > span { display: grid; place-items: center; padding: 0 14px; }
-.stepper output { display: grid; place-items: center; min-width: 40px; border-inline: 1px solid var(--ink); font: 600 17px "Fragment Mono", monospace; color: var(--red-text); }
-.step { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-left: 1px solid var(--ink); background: none; color: var(--ink); cursor: pointer; transition: background .15s, color .15s; }
-.stepper output + .step { border-left: 0; }
-.step:hover:not([aria-disabled="true"]) { background: var(--ink); color: var(--paper); }
-.step[aria-disabled="true"] { color: var(--hair); cursor: default; }
-.step svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; }
-.pipe-foot p { flex: 1 1 260px; margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink-2); max-width: 52ch; }
-.pipe-foot code { font-size: .92em; }
-.bump { animation: bump 1s ease-out; }
-@keyframes bump { from { background: var(--lav); } to { background: transparent; } }
-@media (prefers-reduced-motion: reduce) { .bump { animation: none; } }
+h2 { text-wrap: balance; }
+p { text-wrap: pretty; }
 
 /* Sections */
-.features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-block: clamp(48px, 5vw, 72px); background: var(--wash); }
-.features > div { padding: 0 36px 0 0; }
-.features > div + div { border-left: 1px solid var(--wash-rule); padding-left: 36px; }
+.features {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: clamp(40px, 4vw, 64px) var(--gutter);
+  background: var(--wash);
+}
+.features > div { padding-inline: clamp(18px, 1.6vw, 24px); }
+.features > div + div { border-left: 1px solid var(--wash-rule); }
+.features > div:first-child { padding-left: 0; }
 .features > div:last-child { padding-right: 0; }
 .fig { display: block; width: 100%; max-width: 380px; height: clamp(120px, 10vw, 150px); margin-bottom: 24px; overflow: visible; }
 .fig text { font: 400 14px "Fragment Mono", monospace; fill: var(--ink); }
@@ -194,37 +206,37 @@ main { overflow-x: clip; }
 .regbox { fill: var(--lav); stroke: var(--wire); stroke-width: 2; }
 .block .lbl { font: 400 19px "Fragment Mono", monospace; fill: var(--ink); }
 .block .lbl.strong { font: 500 19px "Familjen Grotesk", sans-serif; }
-h2 { margin: 0; font: 600 24px/1.25 "Familjen Grotesk", sans-serif; letter-spacing: -0.005em; }
+.features h2 { margin: 0; font: 600 clamp(21px, 1.65vw, 24px)/1.25 "Familjen Grotesk", sans-serif; letter-spacing: -0.005em; }
 .features p { margin: 8px 0 0; font-size: 16px; line-height: 1.55; color: var(--ink-2); max-width: 40ch; }
-.features code { font-size: 0.88em; white-space: nowrap; }
+.features code { font-size: 0.9em; white-space: nowrap; }
 
 .example { padding-block: var(--section); }
 .ex-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 460px); gap: 40px; align-items: center; }
 .block { display: block; width: 100%; height: auto; }
-h3 { margin: 0 0 12px; font: 500 clamp(34px, 3.8vw, 56px)/1.08 "Familjen Grotesk", sans-serif; letter-spacing: -0.02em; }
+.ex-head h2, .finale h2 { margin: 0 0 12px; font: 500 clamp(34px, 3.8vw, 56px)/1.08 "Familjen Grotesk", sans-serif; letter-spacing: -0.02em; }
 .ex-head p { margin: 0; color: var(--ink-2); max-width: 68ch; font-size: clamp(18px, 1.6vw, 22px); text-wrap: pretty; }
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 40px; border: 1px solid var(--edge); border-radius: var(--r-m); overflow: hidden; }
 .pair figure + figure { border-left: 1px solid var(--edge); }
 .ex-bar { display: flex; align-items: center; gap: 24px; margin-bottom: 40px; border-bottom: 1px solid var(--hair); }
 .tabs { display: flex; gap: clamp(20px, 3vw, 40px); overflow-x: auto; scrollbar-width: none; }
-.tab { position: relative; padding: 0 0 14px; border: 0; background: none; color: var(--ink-3); font: 500 17px "Familjen Grotesk", sans-serif; white-space: nowrap; cursor: pointer; transition: color .2s; }
+.tab { position: relative; min-height: 44px; padding: 8px 0 12px; border: 0; background: none; color: var(--ink-3); font: 500 17px "Familjen Grotesk", sans-serif; white-space: nowrap; cursor: pointer; transition: color .2s; }
+.tab:focus-visible { outline-offset: -2px; }
 .tab:hover { color: var(--ink); }
 .tab[aria-current] { color: var(--ink); }
-.tab[aria-current]::after { content: ""; position: absolute; inset: auto 0 -1px; height: 3px; background: var(--red-text); }
+.tab[aria-current]::after { content: ""; position: absolute; inset: auto 0 0; height: 3px; background: var(--red-text); }
 .arrows { display: flex; gap: 8px; margin: 0 0 10px auto; }
-.arrow { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--rule); border-radius: var(--r-s); background: none; color: var(--ink); cursor: pointer; transition: background .2s, color .2s; }
+.arrow { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--rule); border-radius: var(--r-s); background: none; color: var(--ink); cursor: pointer; transition: background .2s, color .2s; }
 .arrow:hover { background: var(--ink); color: var(--paper); }
 .arrow svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }
 .track { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; gap: var(--gutter); overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none;
-  /* 2px inset keeps the slide's left border off the clip edge at subpixel scroll offsets */
-  margin-inline: -2px; padding-inline: 2px; scroll-padding-inline: 2px; }
+  margin-inline: -16px; padding-inline: 16px; scroll-padding-inline: 16px; }
 .track::-webkit-scrollbar, .tabs::-webkit-scrollbar { display: none; }
 .slide { scroll-snap-align: start; min-width: 0; }
 .ex-head code { font-size: .9em; }
 .block .lbl.small, .block .small text { font-size: 16px; }
-.code { display: grid; grid-template-columns: auto minmax(0, 1fr); height: calc(18 * 1.75em + 44px); overflow: auto; font-size: clamp(13px, 1.1vw, 15px); line-height: 1.75; }
+.code { display: grid; grid-template-columns: auto minmax(0, 1fr); max-height: calc(18 * 1.75em + 44px); overflow: auto; font-size: clamp(14px, 1.1vw, 15px); line-height: 1.75; }
 .code pre { margin: 0; padding: 22px 22px 22px 14px; }
-.code .ln { padding-inline: 20px 0; text-align: right; color: var(--ink-3); opacity: .6; user-select: none; }
+.code .ln { padding-inline: 20px 0; text-align: right; color: var(--ink-3); user-select: none; }
 @media (prefers-reduced-motion: reduce) { .track { scroll-behavior: auto; } }
 figure { margin: 0; min-width: 0; }
 figcaption { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 22px; border-bottom: 1px solid var(--edge); background: var(--paper-2); font: 500 16px "Fragment Mono", monospace; }
@@ -238,10 +250,9 @@ figcaption span { color: var(--ink-3); font-weight: 400; font-size: 14px; }
 @media (min-width: 1440px) { .features, .finale { margin-inline: auto; } }
 .finale { position: relative; overflow: hidden; background: var(--band); }
 .cta-copy { position: relative; z-index: 1; padding-block: clamp(56px, 6vw, 80px); }
-.finale h3 { margin: 0 0 24px; }
-.install { display: block; width: fit-content; max-width: 100%; margin: 0 0 32px; padding: 18px 22px; overflow-x: auto; background: var(--paper); border: 1px solid var(--edge); border-radius: var(--r-m); font: 400 clamp(14px, 1.2vw, 16px)/1.7 "Fragment Mono", monospace; }
-.guide { border-radius: var(--r-s); display: inline-flex; align-items: center; gap: 14px; height: 56px; padding: 0 26px; background: var(--red); color: var(--on-red); text-decoration: none; font: 500 clamp(17px, 1.4vw, 20px)/1 "Familjen Grotesk", sans-serif; transition: background .2s; }
-.guide:hover { background: var(--red-hi); }
+.finale h2 { margin: 0 0 24px; }
+.install { display: block; white-space: pre-wrap; overflow-wrap: anywhere; width: fit-content; max-width: 100%; margin: 0 0 32px; padding: 18px 22px; overflow-x: auto; background: var(--paper); border: 1px solid var(--edge); border-radius: var(--r-m); font: 400 clamp(14px, 1.2vw, 16px)/1.7 "Fragment Mono", monospace; }
+.guide { border-radius: var(--r-s); display: inline-flex; align-items: center; gap: 14px; height: 56px; padding: 0 26px; color: var(--on-red); text-decoration: none; font: 500 clamp(17px, 1.4vw, 20px)/1 "Familjen Grotesk", sans-serif; }
 .cta-art { position: absolute; right: 0; bottom: 0; width: min(46vw, 640px); height: 100%; object-fit: cover; object-position: left bottom; }
 
 footer.wrap { display: flex; align-items: center; gap: 32px; padding-block: 28px 36px; border-top: 1px solid var(--edge); margin-top: clamp(48px, 5vw, 72px); }
@@ -254,24 +265,43 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
 @media (max-width: 960px) {
   .desk { display: none; }
   .hero { grid-template-columns: minmax(0, 1fr); }
-  .pipe { max-width: 640px; }
-  .features { grid-template-columns: minmax(0, 1fr); }
-  .features > div, .features > div + div { border-left: 0; padding: 0; }
-  .features > div + div { padding-top: 32px; }
-  .features > div + div { border-top: 1px solid var(--wash-rule); margin-top: 32px; }
-  .cta-art { width: 70%; opacity: .45; }
+  .hero-copy { padding-top: 12px; }
+  .hero-art { width: min(100%, 520px); justify-self: center; }
+  .finale .cta-art { display: none; }
+  .slide[inert] { contain: size; overflow: hidden; }
+  .pair { margin-top: 24px; }
   .pair { grid-template-columns: minmax(0, 1fr); }
   .ex-head { grid-template-columns: minmax(0, 1fr); }
   .pair figure + figure { border-left: 0; border-top: 1px solid var(--edge); }
 }
+@media (max-width: 1239px) {
+  .features { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 40px; }
+  .features > div:nth-child(odd) { border-left: 0; padding-left: 0; }
+  .features > div:nth-child(even) { padding-right: 0; }
+}
+@media (max-width: 679px) {
+  .features { grid-template-columns: minmax(0, 1fr); row-gap: 32px; }
+  .features > div { padding: 0; }
+  .features > div + div { border-left: 0; border-top: 1px solid var(--wash-rule); padding-top: 32px; }
+}
 @media (max-width: 600px) {
-  .nav { height: 76px; }
-  .logo img { height: 34px; }
-  .nav ul { font-size: 15px; gap: 18px; }
+  .nav { min-height: 76px; }
+  h1 { font-size: clamp(2.25rem, 10.5vw, 3rem); }
+  .ex-bar { margin-bottom: 24px; }
+  .ex-head { gap: 24px; }
+  .tabs { flex-wrap: wrap; gap: 0 20px; }
+  .tab { font-size: 16px; }
+  .code { margin-inline: 12px; }
+  .code pre { padding: 16px 12px; }
+  .code .ln { padding-left: 0; }
+  figcaption { padding: 12px; font-size: 14px; }
+  .install { padding: 14px; }
+  .logo img { height: clamp(26px, 8vw, 34px); }
+  .nav ul { font-size: 15px; gap: clamp(12px, 4vw, 18px); }
   .nav li.gh { display: none; }
   .arrows { display: none; }
-  footer { flex-wrap: wrap; }
-  footer ul { margin-left: 0; font-size: 15px; }
+  footer.wrap { flex-wrap: wrap; gap: 16px; }
+  footer ul { gap: 16px; font-size: 15px; }
 }
 </style>
 </head>
@@ -283,7 +313,7 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
     <nav aria-label="Main">
       <ul>
         <li><a href="docs/">Documentation</a></li>
-        <li><a href="docs/examples/adder.html">Examples</a></li>
+        <li><a href="docs/examples/adder.html" data-track="examples_clicked">Examples</a></li>
         <li class="gh"><a href="https://github.com/justanotherbyte/koel">GitHub<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 11 11 3M5 3h6v6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></a></li>
       </ul>
     </nav>
@@ -295,30 +325,10 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
     <div class="hero-copy">
       <h1 id="h1">Design hardware <br class="desk">in&nbsp;Rust.</h1>
       <p class="lede">Describe digital circuits with Rust types, loops, and functions. Test them in Rust and generate Verilog or SystemVerilog.</p>
-      <a class="cta" href="docs/getting-started.html">Build your first circuit <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg></a>
+      <a class="cta" href="docs/getting-started.html" data-track="guide_clicked" data-placement="hero">Build your first circuit <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg></a>
     </div>
-    <figure class="pipe">
-<pre class="pipe-code" aria-label="Koel source for a register pipeline"><code><span class="cm">#[koel::module]</span>
-<span class="kw">pub fn</span> pipeline(clk: <span class="ty">Clock</span>, d: <span class="ty">Signal</span>&lt;8&gt;)
-    -&gt; <span class="ty">Signal</span>&lt;8&gt; {
-    <span class="kw">let</span> spec = <span class="ty">RegSpec</span>::new(clk);
-    <span class="kw">let mut</span> q = d;
-    <span class="kw">for</span> _ <span class="kw">in</span> 0..<span class="bound" data-n>3</span> {
-        q = <span class="reg-call">reg</span>(&amp;spec, q);
-    }
-    q
-}</code></pre>
-      <svg class="pipe-svg" viewBox="0 0 640 214" role="img" aria-labelledby="pipe-cap"></svg>
-      <div class="pipe-foot">
-        <div class="stepper" role="group" aria-labelledby="stages-l">
-          <span id="stages-l">Stages</span>
-          <button type="button" class="step" data-d="-1" aria-label="Remove a stage"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
-          <output data-n>3</output>
-          <button type="button" class="step" data-d="1" aria-label="Add a stage"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg></button>
-        </div>
-        <p id="pipe-cap" aria-live="polite">The loop runs <span data-n>3</span> time<span data-s>s</span> and each pass calls <code>reg</code>, so the circuit has <span data-n>3</span> register<span data-s>s</span> and <code>out</code> is <code>d</code> delayed by <span data-n>3</span> clock<span data-s>s</span>.</p>
-      </div>
-    </figure>
+    <canvas class="hero-art" width="456" height="348" aria-hidden="true"></canvas>
+    <script type="module" src="hero.js"></script>
   </section>
 
   <section class="wrap features" aria-label="Features">
@@ -367,8 +377,21 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
       <h2>Tested in Rust</h2>
       <p><code>Dut</code> steps the circuit one clock edge at a time in a <code>#[test]</code>. This trace comes from <code>examples/pipeline.rs</code>: <code>out</code> repeats <code>d</code> three clocks later.</p>
     </div>
+    <div>
+      <svg class="fig" viewBox="0 0 330 150" aria-hidden="true">
+        <text x="0" y="41">push</text>
+        <text x="302" y="41">pop</text>
+        <path class="ink1" d="M44 36H79M73 30L79 36L73 42M257 36H292M286 30L292 36L286 42"/>
+        <rect class="adder" x="88" y="15" width="160" height="42" rx="5"/>
+        <path class="ink1" d="M128 15V57M168 15V57M208 15V57"/>
+        <path class="ghost" d="M168 57V87"/>
+        <text x="168" y="104" text-anchor="middle">full == (count == 4)</text>
+        <path class="red1" d="M53 96L59 102L70 89"/>
+      </svg>
+      <h2>Formal verification</h2>
+      <p>With <code>#[koel::formal(prove)]</code>, a Rust harness checks every allowed input sequence. For this FIFO, <code>full</code> must be true exactly when it holds four items.</p>
+    </div>
   </section>
-
 
 <!-- examples -->
   <section class="wrap example" aria-roledescription="carousel" aria-label="Examples">
@@ -387,7 +410,7 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
     <div class="slide" id="ex-adder" role="group" aria-roledescription="slide" aria-label="1 of 5: A 4-bit adder in Rust">
       <div class="ex-head">
         <div>
-          <h3>A 4-bit adder in Rust</h3>
+          <h2>A 4-bit adder in Rust</h2>
           <p>Widen both inputs to 5 bits, add, then split the result into a 4-bit sum and a carry.</p>
         </div>
         <svg class="block" viewBox="0 0 520 170" role="img" aria-label="Block diagram: 4-bit inputs a and b feed an adder; it outputs a 4-bit sum and a 1-bit carry."><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10" fill="none" style="stroke: var(--wire)" stroke-width="1.6"/></marker></defs>
@@ -455,7 +478,7 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
 <div class="slide" id="ex-counter" role="group" aria-roledescription="slide" aria-label="2 of 5: An 8-bit counter in Rust" inert>
       <div class="ex-head">
         <div>
-          <h3>An 8-bit counter in Rust</h3>
+          <h2>An 8-bit counter in Rust</h2>
           <p>Compare the koel module with its generated Verilog.</p>
         </div>
         <svg class="block" viewBox="0 0 520 170" role="img" aria-label="Block diagram: an 8-bit register clocked by clk drives count, and count plus one feeds back into the register.">
@@ -517,7 +540,7 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
 <div class="slide" id="ex-memory" role="group" aria-roledescription="slide" aria-label="3 of 5: A 4-word memory in Rust" inert>
       <div class="ex-head">
         <div>
-          <h3>A 4-word memory in Rust</h3>
+          <h2>A 4-word memory in Rust</h2>
           <p>Read any of four 8-bit words combinationally and write one word on each enabled rising edge.</p>
         </div>
         <svg class="block" viewBox="0 0 520 170" role="img" aria-label="Block diagram: wdata fans out to four 8-bit words, and a mux selected by raddr picks one as rdata.">
@@ -581,7 +604,7 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
 <div class="slide" id="ex-fsm" role="group" aria-roledescription="slide" aria-label="4 of 5: A traffic-light FSM in Rust" inert>
       <div class="ex-head">
         <div>
-          <h3>A traffic-light FSM in Rust</h3>
+          <h2>A traffic-light FSM in Rust</h2>
           <p>Red until <code>go</code>, then green for one cycle, yellow for one, and back to red.</p>
         </div>
         <svg class="block" viewBox="0 0 520 170" role="img" aria-label="State diagram: red moves to green on go, green to yellow, yellow back to red; red holds while go is low.">
@@ -611,23 +634,31 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
 17
 18
 19
-20</pre><pre><code><span class="kw">pub</span> <span class="kw">const</span> RED: <span class="ty">u64</span> = 0;
-<span class="kw">pub</span> <span class="kw">const</span> GREEN: <span class="ty">u64</span> = 1;
-<span class="kw">pub</span> <span class="kw">const</span> YELLOW: <span class="ty">u64</span> = 2;
+20
+21
+22
+23
+24</pre><pre><code><span class="cm">#[derive(Enum)]</span>
+<span class="kw">enum</span> Light {
+    Red,
+    Green,
+    Yellow,
+}
 
 <span class="cm">#[koel::module]</span>
 <span class="kw">pub</span> <span class="kw">fn</span> fsm(clk: <span class="ty">Clock</span>, rst: <span class="ty">Reset</span>, go: <span class="ty">Signal</span>&lt;1&gt;) -&gt; (<span class="ty">Signal</span>&lt;1&gt;, <span class="ty">Signal</span>&lt;1&gt;, <span class="ty">Signal</span>&lt;1&gt;) {
     <span class="kw">let</span> spec = <span class="ty">RegSpec</span>::new(clk).reset(rst);
-    <span class="kw">let</span> state = <span class="ty">Reg</span>::&lt;2&gt;::new(&amp;spec).reset_to(RED);
+    <span class="kw">let</span> state = <span class="ty">Reg</span>::&lt;{ Light::WIDTH }&gt;::new(&amp;spec).reset_to(Light::Red);
     <span class="kw">let</span> s = state.q();
-    <span class="kw">let</span> red = s.eq(constant(RED));
-    <span class="kw">let</span> green = s.eq(constant(GREEN));
-    <span class="kw">let</span> yellow = s.eq(constant(YELLOW));
-    <span class="kw">let</span> next = mux(
-        red &amp; go,
-        constant(GREEN),
-        mux(green, constant(YELLOW), mux(yellow, constant(RED), s)),
-    );
+    <span class="kw">let</span> red = s == Light::Red;
+    <span class="kw">let</span> green = s == Light::Green;
+    <span class="kw">let</span> yellow = s == Light::Yellow;
+    <span class="kw">let</span> next = select!(s {
+        Light::Red =&gt; mux(go, Light::Green, s),
+        Light::Green =&gt; Light::Yellow,
+        Light::Yellow =&gt; Light::Red,
+        _ =&gt; s,
+    });
     state.assign(next);
     (red, yellow, green)
 }</code></pre></div></figure>
@@ -666,7 +697,11 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
 33
 34
 35
-36</pre><pre><code><span class="kw">module</span> fsm (
+36
+37
+38
+39
+40</pre><pre><code><span class="kw">module</span> fsm (
   <span class="kw">input</span> <span class="kw">wire</span> [0:0] clk,
   <span class="kw">input</span> <span class="kw">wire</span> [0:0] rst,
   <span class="kw">input</span> <span class="kw">wire</span> [0:0] go,
@@ -681,9 +716,11 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
   <span class="kw">wire</span> [0:0] green_1;
   <span class="kw">wire</span> [1:0] _t2;
   <span class="kw">wire</span> [0:0] yellow_1;
-  <span class="kw">wire</span> [0:0] _t3;
-  <span class="kw">wire</span> [1:0] _t4;
+  <span class="kw">wire</span> [1:0] _t3;
+  <span class="kw">wire</span> [0:0] _t4;
   <span class="kw">wire</span> [1:0] _t5;
+  <span class="kw">wire</span> [1:0] _t6;
+  <span class="kw">wire</span> [0:0] _t7;
   <span class="kw">wire</span> [1:0] next;
   <span class="kw">assign</span> _t0 = 2&#x27;d0;
   <span class="kw">assign</span> red_1 = s == _t0;
@@ -691,10 +728,12 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
   <span class="kw">assign</span> green_1 = s == _t1;
   <span class="kw">assign</span> _t2 = 2&#x27;d2;
   <span class="kw">assign</span> yellow_1 = s == _t2;
-  <span class="kw">assign</span> _t3 = red_1 &amp; go;
-  <span class="kw">assign</span> _t4 = yellow_1 ? _t0 : s;
-  <span class="kw">assign</span> _t5 = green_1 ? _t2 : _t4;
-  <span class="kw">assign</span> next = _t3 ? _t1 : _t5;
+  <span class="kw">assign</span> _t3 = go ? _t1 : s;
+  <span class="kw">assign</span> _t4 = s[0:0];
+  <span class="kw">assign</span> _t5 = _t4 ? _t2 : _t3;
+  <span class="kw">assign</span> _t6 = _t4 ? s : _t0;
+  <span class="kw">assign</span> _t7 = s[1:1];
+  <span class="kw">assign</span> next = _t7 ? _t6 : _t5;
   <span class="kw">assign</span> red = red_1;
   <span class="kw">assign</span> yellow = yellow_1;
   <span class="kw">assign</span> green = green_1;
@@ -707,7 +746,7 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
 <div class="slide" id="ex-systolic" role="group" aria-roledescription="slide" aria-label="5 of 5: A 2×2 systolic array in Rust" inert>
       <div class="ex-head">
         <div>
-          <h3>A 2×2 systolic array in Rust</h3>
+          <h2>A 2×2 systolic array in Rust</h2>
           <p>Each cell multiplies with a shift-and-add loop that Rust unrolls, then accumulates.</p>
         </div>
         <svg class="block" viewBox="0 0 520 170" role="img" aria-label="Block diagram: a 2 by 2 grid of processing elements; a0 and a1 enter from the left, b0 and b1 from the top, and operands move right and down each clock.">
@@ -1145,10 +1184,10 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
 
   <section class="finale" aria-labelledby="h-cta">
     <div class="wrap cta-copy">
-      <h3 id="h-cta">Add koel to Cargo.toml</h3>
+      <h2 id="h-cta">Add koel to Cargo.toml</h2>
       <pre class="install" tabindex="0" aria-label="Cargo.toml dependency"><code><span class="cm">[dependencies]</span>
 koel = { git = <span class="ty">"https://github.com/justanotherbyte/koel"</span> }</code></pre>
-      <a class="guide" href="docs/getting-started.html">Read the guide <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg></a>
+      <a class="guide" href="docs/getting-started.html" data-track="guide_clicked" data-placement="footer">Read the guide <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg></a>
     </div>
     <img class="cta-art" src="cta-chip.svg" alt="" width="580" height="270">
   </section>
@@ -1163,61 +1202,6 @@ koel = { git = <span class="ty">"https://github.com/justanotherbyte/koel"</span>
 </footer>
 
 <script>
-// Pipeline figure: the stepper sets the loop bound; the drawing gets one register per pass.
-(() => {
-  const fig = document.querySelector(".pipe"), svg = fig.querySelector(".pipe-svg"),
-        nums = fig.querySelectorAll("[data-n]"), steps = fig.querySelectorAll(".step"),
-        bound = fig.querySelector(".bound"), still = matchMedia("(prefers-reduced-motion: reduce)"),
-        MIN = 1, MAX = 5, H = 200, TOP = 58, RH = 74;
-  let n = 3, from = 3, fresh = -1, t0 = 0, raf = 0;
-  const layout = (W, k) => {
-    const L = 44, R = 62, room = W - L - R, w = Math.min(78, room / (k + (k + 1) * 0.55));
-    const gap = (room - k * w) / (k + 1);
-    return { w, xs: Array.from({ length: k }, (_, i) => L + gap * (i + 1) + w * i) };
-  };
-  function draw() {
-    const W = Math.round(Math.min(640, Math.max(340, svg.clientWidth || 640)));
-    const t = still.matches ? 1 : Math.min(1, (performance.now() - t0) / 420), p = 1 - (1 - t) ** 3;
-    const a = layout(W, from), b = layout(W, n), w = a.w + (b.w - a.w) * p, k = Math.max(from, n);
-    const regs = Array.from({ length: k }, (_, i) => {
-      const xa = a.xs[i] ?? b.xs[i], xb = b.xs[i] ?? a.xs[i];
-      return { x: xa + (xb - xa) * p, o: i >= from ? p : i >= n ? 1 - p : 1, hot: i === fresh };
-    });
-    const y = TOP + RH / 2, bot = TOP + RH, clk = bot + 34;
-    const m = (b.xs[0] + b.xs[n - 1] + b.w) / 2; // brace marks the target chain
-    let s = `<path class="brace" d="M${b.xs[0]} 46V40H${m - 7}L${m} 33L${m + 7} 40H${b.xs[n - 1] + b.w}V46"/>`
-      + `<text class="loop" x="${m}" y="22" text-anchor="middle">for _ in 0..${n}</text>`
-      + `<text class="lbl" x="0" y="${y + 5}">d</text><text class="lbl" x="${W - 32}" y="${y + 5}">out</text>`
-      + `<text class="lbl" x="0" y="${clk + 5}">clk</text>`;
-    // one unbroken data wire; the opaque reg boxes sit on top, so a fading reg reveals the wire under it
-    const clkEnd = a.xs[from - 1] + a.w / 2 + (b.xs[n - 1] + b.w / 2 - a.xs[from - 1] - a.w / 2) * p;
-    s += `<path class="wire" d="M18 ${y}H${W - 40}M${W - 46} ${y - 5}L${W - 40} ${y}L${W - 46} ${y + 5}M34 ${clk}H${clkEnd}"/>`
-      + regs.map(r => `<g opacity="${r.o.toFixed(3)}"><path class="wire" d="M${r.x + w / 2} ${clk}V${bot}"/><circle class="dot" cx="${r.x + w / 2}" cy="${clk}" r="2.6"/></g>`).join("");
-    s += regs.filter(r => r.o > 0).map(r => `<g class="reg${r.hot ? " new" : ""}" opacity="${r.o.toFixed(3)}" transform="translate(${r.x.toFixed(1)} ${TOP})">`
-      + `<rect width="${w.toFixed(1)}" height="${RH}"/><path d="M${w / 2 - 9} ${RH}L${w / 2} ${RH - 11}L${w / 2 + 9} ${RH}"/>`
-      + `<text x="${w / 2}" y="${RH / 2 + 1}" text-anchor="middle" font-size="${w < 48 ? 12 : 14}">reg</text></g>`).join("");
-    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-    svg.innerHTML = s;
-    if (t < 1) raf = requestAnimationFrame(draw); else from = n;
-  }
-  function set(next) {
-    if (next < MIN || next > MAX || next === n) return;
-    from = n; n = next; fresh = n > from ? n - 1 : -1; t0 = performance.now();
-    nums.forEach(el => el.textContent = n);
-    fig.querySelectorAll("[data-s]").forEach(el => el.textContent = n === 1 ? "" : "s");
-    steps[0].setAttribute("aria-disabled", n === MIN); steps[1].setAttribute("aria-disabled", n === MAX);
-    bound.classList.remove("bump"); void bound.offsetWidth; bound.classList.add("bump");
-    cancelAnimationFrame(raf); draw();
-  }
-  steps.forEach(b => b.addEventListener("click", () => set(n + +b.dataset.d)));
-  fig.querySelector(".stepper").addEventListener("keydown", e => {
-    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
-    if (d) { e.preventDefault(); set(n + d); }
-  });
-  new ResizeObserver(() => { cancelAnimationFrame(raf); draw(); }).observe(svg);
-})();
-</script>
-<script>
 // Example carousel: tabs and arrows scroll the track; scrolling updates the active tab.
 (() => {
   const track = document.querySelector(".track"), slides = [...track.children],
@@ -1228,7 +1212,7 @@ koel = { git = <span class="ty">"https://github.com/justanotherbyte/koel"</span>
   document.querySelectorAll(".arrow").forEach(b => b.addEventListener("click", () => go(cur + +b.dataset.step)));
   track.addEventListener("scroll", () => {
     const i = Math.round(track.scrollLeft / (slides[1].offsetLeft - slides[0].offsetLeft));
-    if (i === cur) return;
+    if (i === cur || !slides[i]) return;
     cur = i;
     tabs.forEach((t, j) => t.toggleAttribute("aria-current", j === i));
     slides.forEach((s, j) => s.inert = j !== i);

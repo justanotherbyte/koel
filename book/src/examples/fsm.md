@@ -15,7 +15,7 @@ cargo run --example fsm
 {{#include ../../../koel/examples/fsm.rs}}
 ```
 
-The state register is declared with `Reg::new` because its next value depends on `s`, its own output, through several comparisons. The states are Rust `const`s, so the test can use the same names.
+`#[derive(Enum)]` gives each light a state encoding and sets `Light::WIDTH` for the register. The `select!` macro chooses the next state from the current value `s`. Only the red state checks `go`. The fallback arm `_ => s` holds any unused encoding.
 
 ## Verilog
 
