@@ -42,21 +42,19 @@ function glass(tint, edge, density, metal = false) {
         vec3 N = normalize(n) * (gl_FrontFacing ? 1. : -1.);
         vec3 eye = normalize(vec3((p.xy-vec2(228.,174.))*.0016, -1.));
         vec3 r = reflect(eye,N);
-        vec3 t = refract(eye,N,0.68);
         float rim = pow(1.-abs(N.z),1.3);
         float key = strip(r.x+.64+r.y*.35,.19) + .75*strip(r.y-.83,.16)
                   + .65*strip(r.x-.92,.12) + .55*strip(r.y+.92,.12);
-        float haze = .5+.5*sin(t.x*8.+t.y*5.+p.x*.041+p.y*.026);
+        float light = max(dot(N, normalize(vec3(-.5,.8,1.))),0.);
         float grain = fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5;
-        vec3 color = tint*(.82+.34*haze) + grain*.015;
+        vec3 color = tint*(.74+.32*light) + grain*.015;
         if(metal){
-          gl_FragColor = vec4(color*(.45+key*.78+.26*sin(p.x*.23+p.y*.39))+.06*rim,1.);
+          gl_FragColor = vec4(color*(.45+key*.78+.26*light)+.06*rim,1.);
           return;
         }
-        float band = .5+.5*sin(.081*p.x-.062*p.y+2.*sin(.052*p.y));
         float bevel = 4.*face*(1.-face);
-        color += edge*(.09*rim + .30*bevel + key*(.018+.68*rim))*(.42+1.16*band);
-        color += vec3(.36,.33,.30)*(key+.23)*(bevel+.46*rim)*band;
+        color += edge*(.09*rim + .30*bevel + key*(.018+.68*rim));
+        color += vec3(.18,.165,.15)*(key+.23)*(bevel+.46*rim);
         float alpha = mix(density,.95,max(rim,bevel));
         if(!gl_FrontFacing) alpha *= .66;
         gl_FragColor = vec4(color,alpha);
@@ -75,7 +73,7 @@ function solid(parent, shape, depth, bevel, material, z = 0) {
     bevelThickness: bevel,
     bevelSize: bevel,
     bevelSegments: 8,
-    curveSegments: 10,
+    curveSegments: shape.holes.length ? 48 : 10,
   });
   geo.translate(0, 0, bevel - depth / 2);
   const mesh = new T.Mesh(geo, material);
