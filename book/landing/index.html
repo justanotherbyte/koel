@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>koel · hardware in Rust</title>
+<title>koel::&lt;hardware in Rust&gt;</title>
 <meta name="description" content="Koel is a Rust HDL for digital circuit design with typed signal widths and clock domains, simulation, BTOR2 formal verification and Verilog or SystemVerilog output.">
 <link rel="canonical" href="https://koel.viswa.space/">
 <link rel="alternate" type="text/markdown" href="/index.md">
@@ -20,7 +20,7 @@
   "subjectOf": { "@type": "TechArticle", "name": "The koel book", "url": "https://koel.viswa.space/docs/" }
 }
 </script>
-<meta property="og:title" content="koel · hardware in Rust">
+<meta property="og:title" content="koel::&lt;hardware in Rust&gt;">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://koel.viswa.space/og.png">
 <meta property="og:image:width" content="1200">
@@ -143,10 +143,16 @@ h1 {
   letter-spacing: -0.025em;
   text-wrap: balance;
 }
+.hero-verbs { display: block; padding-bottom: .1em; }
+.hero-verbs .amp { color: #fff; }
+@media (prefers-color-scheme: light) {
+  .hero-verbs .amp { color: #000; }
+}
 .lede { margin: 28px 0 0; max-width: 34ch; font-size: clamp(19px, 1.6vw, 23px); line-height: 1.45; font-weight: 400; color: var(--ink-2); text-wrap: pretty; }
+.hero-actions { display: grid; gap: 4px; width: min(100%, clamp(280px, 22vw, 320px)); margin-top: 36px; }
 .cta {
-  display: inline-flex; align-items: center; align-self: flex-start;
-  margin-top: 36px; height: 58px; padding: 0 30px;
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  min-height: 58px; padding: 12px clamp(16px, 2vw, 28px);
   color: var(--on-red); text-decoration: none;
   font: 500 clamp(17px, 1.4vw, 20px)/1 "Familjen Grotesk", sans-serif;
   border-radius: var(--r-s);
@@ -161,7 +167,47 @@ h1 {
 .cta:hover, .guide:hover {
   background-color: color-mix(in srgb, var(--red-hi) 94%, transparent);
 }
-.cta { gap: 14px; }
+.agent-copy {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 44px; padding: 0; border: 0; background: transparent;
+  color: var(--ink-2); font: 400 15px/1.4 "Familjen Grotesk", sans-serif; cursor: pointer;
+}
+.agent-copy:is(:hover, :focus-visible) { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+/* Claude, Codex, Cursor and GitHub Copilot from Lobe Icons, https://github.com/lobehub/lobe-icons (agents/LICENSE.txt) */
+.agent-icons { display: grid; flex: none; width: 18px; height: 18px; }
+.agent-icons i {
+  grid-area: 1 / 1; background: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+}
+.agent-icons i + i { opacity: 0; }
+.agent-icons .claude { --icon: url("agents/claude.svg"); background: #d97757; }
+.agent-icons .codex { --icon: url("agents/codex.svg"); background: #4285f4; }
+.agent-icons .cursor { --icon: url("agents/cursor.svg"); }
+.agent-icons .copilot { --icon: url("agents/githubcopilot.svg"); }
+/* IBM Bob from https://bob.ibm.com/icon.svg */
+.agent-icons .bob { mask: none; background: url("agents/ibmbob.svg") center / contain no-repeat; }
+@media (prefers-reduced-motion: no-preference) {
+  .agent-icons i { animation: agent-cycle 15s ease-in-out infinite; }
+  .agent-icons .codex { animation-delay: -12s; }
+  .agent-icons .cursor { animation-delay: -9s; }
+  .agent-icons .copilot { animation-delay: -6s; }
+  .agent-icons .bob { animation-delay: -3s; }
+}
+@keyframes agent-cycle {
+  0%, 18%, 100% { opacity: 1; }
+  20%, 98% { opacity: 0; }
+}
+.agent-copy svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.agent-copy .check { stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; }
+.agent-copy.copied g { opacity: 0; }
+.agent-copy.copied .check { stroke-dashoffset: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .agent-copy g { transition: opacity .12s; }
+  .agent-copy .check { transition: stroke-dashoffset .24s ease-out; }
+}
+.copy-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.prompt-fallback { margin-top: 12px; font-size: 16px; }
+.prompt-fallback textarea { display: block; width: 100%; margin-top: 6px; padding: 12px; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--ink-3); border-radius: var(--r-s); }
 .cta svg, .guide svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
 .cta:active { transform: translateY(1px); }
 
@@ -252,7 +298,6 @@ footer a:hover { text-decoration: underline; }
 footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1px; }
 
 @media (max-width: 960px) {
-  .desk { display: none; }
   .hero { grid-template-columns: minmax(0, 1fr); }
   .hero-copy { padding-top: 12px; }
   .hero-art { width: min(100%, 520px); justify-self: center; }
@@ -270,7 +315,7 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
 }
 @media (max-width: 600px) {
   .nav { min-height: 76px; }
-  h1 { font-size: clamp(2.25rem, 10.5vw, 3rem); }
+  h1 { font-size: clamp(2rem, 10.5vw, 3rem); }
   .ex-bar { margin-bottom: 24px; }
   .ex-head { gap: 24px; }
   .tabs { flex-wrap: wrap; gap: 0 20px; }
@@ -307,9 +352,27 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
 <main>
   <section class="wrap hero" aria-labelledby="h1">
     <div class="hero-copy">
-      <h1 id="h1">Design hardware <br class="desk">in&nbsp;Rust.</h1>
+      <h1 id="h1" aria-label="Design and verify hardware in Rust."><span class="hero-verbs">Design <span class="amp">&amp;</span> verify</span> hardware in&nbsp;Rust.</h1>
       <p class="lede">Describe digital circuits with Rust types, loops, and functions. Test them in Rust and generate Verilog or SystemVerilog.</p>
-      <a class="cta" href="docs/getting-started.html" data-track="guide_clicked" data-placement="hero">Build your first circuit <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg></a>
+      <div class="hero-actions">
+        <a class="cta" href="docs/getting-started.html" data-track="guide_clicked" data-placement="hero">Build your first circuit <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg></a>
+        <button class="agent-copy" type="button" title="Copy a starter prompt for your coding agent">
+          <span class="agent-icons" aria-hidden="true"><i class="claude"></i><i class="codex"></i><i class="cursor"></i><i class="copilot"></i><i class="bob"></i></span>
+          <span>or get started with your agent</span>
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <g><rect x="7" y="7" width="10" height="11" rx="2"/><path d="M4 13H3.5A1.5 1.5 0 0 1 2 11.5v-8A1.5 1.5 0 0 1 3.5 2h8A1.5 1.5 0 0 1 13 3.5V4"/></g>
+            <path class="check" d="M3 10l5 5 9-10"/>
+          </svg>
+        </button>
+      </div>
+      <span class="copy-status" role="status"></span>
+      <label class="prompt-fallback" hidden>Copy this prompt and paste it into your coding agent.
+        <textarea readonly rows="6">Help me build my first digital circuit in Rust with Koel. Read https://koel.viswa.space/docs/getting-started.md and use https://koel.viswa.space/llms.txt to find the relevant documentation.
+
+Create a new Cargo project without overwriting existing files. Add Koel from https://github.com/justanotherbyte/koel and implement a 4-bit adder with a 4-bit sum and a 1-bit carry. Explain why both inputs need to be extended to 5 bits before addition.
+
+Generate the Verilog and write a Rust simulation test for all 256 input pairs. Run the build and tests, then show me the results and how to rerun them. If a tool is missing, tell me which checks you couldn't run and how to install it.</textarea>
+      </label>
     </div>
     <canvas class="hero-art" width="456" height="348" aria-hidden="true"></canvas>
     <script type="module" src="hero.js"></script>
@@ -1172,6 +1235,32 @@ koel = { git = <span class="ty">"https://github.com/justanotherbyte/koel"</span>
 </footer>
 
 <script>
+(() => {
+  const button = document.querySelector(".agent-copy");
+  const status = document.querySelector(".copy-status");
+  function showCopied(copied) {
+    button.classList.toggle("copied", copied);
+    status.textContent = copied ? "Prompt copied" : "";
+  }
+  const fallback = document.querySelector(".prompt-fallback");
+  const prompt = fallback.querySelector("textarea");
+  let reset;
+  button.addEventListener("click", async () => {
+    clearTimeout(reset);
+    try {
+      await navigator.clipboard.writeText(prompt.value);
+      fallback.hidden = true;
+      showCopied(true);
+      reset = setTimeout(() => showCopied(false), 2000);
+    } catch {
+      showCopied(false);
+      fallback.hidden = false;
+      prompt.focus();
+      prompt.select();
+    }
+  });
+})();
+
 // Example carousel: tabs and arrows scroll the track; scrolling updates the active tab.
 (() => {
   const track = document.querySelector(".track"), slides = [...track.children],
