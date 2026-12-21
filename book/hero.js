@@ -27,13 +27,16 @@ function glass(tint, edge, density, metal = false) {
     side: T.DoubleSide,
     vertexShader: `
       varying vec3 n, p; varying float face;
+      varying vec2 surface;
       void main(){
+        surface = position.xy;
         face = abs(normal.z); n = normalMatrix * normal;
         p = (modelViewMatrix * vec4(position,1.)).xyz;
         gl_Position = projectionMatrix * vec4(p,1.);
       }`,
     fragmentShader: `
       varying vec3 n, p; varying float face;
+      varying vec2 surface;
       uniform vec3 tint, edge;
       uniform float density;
       uniform bool metal;
@@ -51,6 +54,15 @@ function glass(tint, edge, density, metal = false) {
         if(metal){
           gl_FragColor = vec4(color*(.45+key*.78+.26*light)+.06*rim,1.);
           return;
+        }
+        // Feathered studio reflections slide across the front as the glass tilts.
+        if(gl_FrontFacing){
+          vec2 uv = surface / 80. + .8 * (N.xy - vec2(-.27,.35));
+          float across = dot(uv,vec2(.82,-.57));
+          float along = dot(uv,vec2(.57,.82));
+          float softbox = strip(across+.56,.46) * strip(along-.12,.95);
+          float bounce = strip(across-.79,.30) * strip(along+.26,.72);
+          color += face * (vec3(.095,.10,.115)*softbox + edge*.11*bounce);
         }
         float bevel = 4.*face*(1.-face);
         color += edge*(.09*rim + .30*bevel + key*(.018+.68*rim));
