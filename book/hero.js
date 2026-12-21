@@ -240,13 +240,26 @@ function start() {
     y = 0,
     tx = 0,
     ty = 0,
+    frame = 0,
+    visible = false,
+    tracking = false;
+  function schedule() {
+    if (visible && !frame) frame = requestAnimationFrame(draw);
+  }
+  function draw(time) {
     frame = 0;
-  function draw() {
-    frame = 0;
+    if (!visible) return;
+    if (motion.matches) {
+      x = y = tx = ty = 0;
+    } else if (!tracking) {
+      // A slow, shallow tilt that eases into the same pose as pointer input.
+      tx = 0.22 * Math.sin(time * 0.00074);
+      ty = 0.19 * Math.sin(time * 0.00103);
+      schedule();
+    }
     x += (tx - x) * 0.14;
     y += (ty - y) * 0.14;
-    if (Math.abs(x - tx) + Math.abs(y - ty) > 0.001)
-      frame = requestAnimationFrame(draw);
+    if (Math.abs(x - tx) + Math.abs(y - ty) > 0.001) schedule();
     else {
       x = tx;
       y = ty;
@@ -254,13 +267,9 @@ function start() {
     pose(x, y);
     renderer.render(scene, camera);
   }
-  function target(a, b) {
-    tx = a;
-    ty = b;
-    if (!frame) frame = requestAnimationFrame(draw);
-  }
   function reset() {
-    target(0, 0);
+    tracking = false;
+    schedule();
   }
   function move(event) {
     if (motion.matches || event.pointerType === "touch") return;
@@ -268,21 +277,32 @@ function start() {
     const u = (event.clientX - box.left) / box.width,
       v = (event.clientY - box.top) / box.height;
     if (u < 0 || u > 1 || v < 0 || v > 1) return reset();
-    target(2 * u - 1, 2 * v - 1);
+    tracking = true;
+    tx = 2 * u - 1;
+    ty = 2 * v - 1;
+    schedule();
   }
+  const visibility = new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    schedule();
+  });
+  visibility.observe(canvas);
   const resize = new ResizeObserver(() => {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
     renderer.render(scene, camera);
   });
   resize.observe(canvas);
+  canvas.addEventListener("pointerenter", move);
   canvas.addEventListener("pointermove", move);
   canvas.addEventListener("pointerleave", reset);
+  canvas.addEventListener("pointercancel", reset);
   canvas.addEventListener("webglcontextrestored", reset);
   motion.addEventListener("change", reset);
   window.addEventListener("pagehide", (event) => {
     if (event.persisted) return;
     cancelAnimationFrame(frame);
+    visibility.disconnect();
     resize.disconnect();
     motion.removeEventListener("change", reset);
     scene.traverse((obj) => {
