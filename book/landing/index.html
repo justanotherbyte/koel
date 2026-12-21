@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>koel · hardware in Rust</title>
-<meta name="description" content="koel is an embedded DSL for describing digital circuits in Rust and generating Verilog.">
+<meta name="description" content="Koel is a Rust HDL for digital circuit design with typed signal widths and clock domains, simulation, BTOR2 formal verification and Verilog or SystemVerilog output.">
 <link rel="canonical" href="https://koel.viswa.space/">
 <link rel="alternate" type="text/markdown" href="/index.md">
 <link rel="help" type="text/plain" href="/llms.txt" title="Koel documentation index">
@@ -14,7 +14,7 @@
   "@type": "SoftwareSourceCode",
   "name": "Koel",
   "url": "https://koel.viswa.space/",
-  "description": "A Rust library for designing and simulating digital circuits and generating Verilog and SystemVerilog.",
+  "description": "Koel is a Rust HDL for digital circuit design with typed signal widths and clock domains, simulation, BTOR2 formal verification and Verilog or SystemVerilog output.",
   "programmingLanguage": "Rust",
   "codeRepository": "https://github.com/justanotherbyte/koel",
   "subjectOf": { "@type": "TechArticle", "name": "The koel book", "url": "https://koel.viswa.space/docs/" }
@@ -173,7 +173,7 @@ p { text-wrap: pretty; }
 /* Sections */
 .features {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   padding: clamp(40px, 4vw, 64px) var(--gutter);
   background: var(--wash);
 }
@@ -182,23 +182,12 @@ p { text-wrap: pretty; }
 .features > div:first-child { padding-left: 0; }
 .features > div:last-child { padding-right: 0; }
 .fig { display: block; width: 100%; max-width: 380px; height: clamp(120px, 10vw, 150px); margin-bottom: 24px; overflow: visible; }
-.fig text { font: 400 14px "Fragment Mono", monospace; fill: var(--ink); }
-.fig .ink1 { fill: none; stroke: var(--ink); stroke-width: 1.3; }
-.fig .red1 { fill: none; stroke: var(--red-text); stroke-width: 1.4; }
-.fig .ghost { fill: none; stroke: var(--ink-3); stroke-width: 1.3; stroke-dasharray: 3 4; }
-.fig .adder { fill: var(--lav); stroke: var(--ink); stroke-width: 1.3; }
-.fig .opl { font: 500 22px "Familjen Grotesk", sans-serif; }
-.fig .miss circle { fill: var(--wash); stroke: var(--red-text); stroke-width: 1.6; }
-.fig .miss path { stroke: var(--red-text); stroke-width: 1.6; }
-.fig .reddot { fill: var(--red-text); }
-.fig.wide { max-width: 440px; }
-.fig .tagr { fill: var(--red-text); font-size: 13px; }
-.fig .val text { font-size: 13px; }
-.fig .val .hot { font-weight: 600; }
-.fig .hotbus { fill: var(--lav); }
-.fig .edge { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 2 4; }
-.fig .code-l text { font-size: 13px; }
-.fig .code-l .cap { font: 500 13px "Familjen Grotesk", sans-serif; fill: var(--ink-3); }
+.fig text { font: 400 16px "Fragment Mono", monospace; fill: var(--ink); }
+.fig .wire, .fig .accent, .fig .part { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+.fig .part { fill: var(--lav); }
+.fig .accent { stroke: var(--red-text); stroke-width: 2; }
+.fig .highlight { fill: var(--red-text); }
+.fig .label { font: 500 17px "Familjen Grotesk", sans-serif; }
 .w-red { fill: none; stroke: var(--wire); stroke-width: 2; }
 .bubble { fill: var(--lav); stroke: var(--wire); stroke-width: 1.8; }
 .tag { font: 500 17px "Familjen Grotesk", sans-serif; fill: var(--wire); }
@@ -274,12 +263,7 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
   .ex-head { grid-template-columns: minmax(0, 1fr); }
   .pair figure + figure { border-left: 0; border-top: 1px solid var(--edge); }
 }
-@media (max-width: 1239px) {
-  .features { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 40px; }
-  .features > div:nth-child(odd) { border-left: 0; padding-left: 0; }
-  .features > div:nth-child(even) { padding-right: 0; }
-}
-@media (max-width: 679px) {
+@media (max-width: 960px) {
   .features { grid-template-columns: minmax(0, 1fr); row-gap: 32px; }
   .features > div { padding: 0; }
   .features > div + div { border-left: 0; border-top: 1px solid var(--wash-rule); padding-top: 32px; }
@@ -333,63 +317,49 @@ footer li svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1p
 
   <section class="wrap features" aria-label="Features">
     <div>
-      <svg class="fig" viewBox="0 0 330 150" aria-hidden="true">
-        <g class="sig-l"><text x="0" y="51">a</text><text x="0" y="109">b</text></g>
-        <path class="ink1" d="M22 46H196M22 104H170"/>
-        <path class="ink1" d="M78 54L90 38M78 112L90 96"/>
-        <g class="val"><text x="96" y="34">8</text><text x="96" y="92">4</text></g>
-        <path class="adder" d="M196 30L252 56V94L196 120V84L206 75L196 66Z"/>
-        <text class="opl" x="230" y="80" text-anchor="middle">+</text>
-        <path class="ghost" d="M252 75H318"/>
-        <g class="miss"><circle cx="183" cy="104" r="10"/><path d="M177 98l12 12M189 98l-12 12"/></g>
-        <text class="tagr" x="183" y="142" text-anchor="middle">8 ≠ 4</text>
+      <svg class="fig" viewBox="0 0 300 150" role="img" aria-label="Signal of width 8 in the Eth clock domain. The first type argument sets the number of bits and the second identifies the clock.">
+        <text x="150" y="25" text-anchor="middle">Signal&lt;<tspan class="highlight">8</tspan>, <tspan class="highlight">Eth</tspan>&gt;</text>
+        <path class="accent" d="M155 32V48H72V69M193 32V48H228V69"/>
+        <rect class="part" x="12" y="78" width="120" height="24" rx="3"/>
+        <path class="wire" d="M27 78v24M42 78v24M57 78v24M72 78v24M87 78v24M102 78v24M117 78v24"/>
+        <path class="wire" d="M168 102h10V78h20v24h20V78h20v24h20V78h20v24h10"/>
+        <g text-anchor="middle">
+          <text class="label" x="72" y="133">8 bits</text>
+          <text class="label" x="228" y="133">Eth clock domain</text>
+        </g>
       </svg>
-      <h2>Typed widths</h2>
-      <p>With <code>a: Signal&lt;8&gt;</code> and <code>b: Signal&lt;4&gt;</code>, <code>a + b</code> does not compile. Widen first: <code>a + b.zext::&lt;8&gt;()</code>.</p>
+      <h2>Utilise Rust's memory model</h2>
+      <p>Rust’s ownership and borrowing rules let you read a wire many times but drive it only once. Rust also checks widths at compile time. To add a <code>Signal&lt;4&gt;</code> to a <code>Signal&lt;8&gt;</code>, explicitly extend the narrower signal first.</p>
     </div>
     <div>
-      <svg class="fig" viewBox="0 0 330 150" aria-hidden="true">
-        <g class="code-l"><text x="0" y="16" class="cap">Eth</text><text x="134" y="16" class="cap">Sys</text></g>
-        <path class="ghost" d="M120 2V148M132 56H232"/>
-        <text x="0" y="88">rx</text>
-        <path class="ink1" d="M24 83H48V56H109M48 83V110H306M300 105L306 110L300 115"/>
-        <g class="miss"><circle cx="120" cy="56" r="10"/><path d="M114 50l12 12M126 50l-12 12"/></g>
-        <text class="tagr" x="182" y="44" text-anchor="middle">Eth ≠ Sys</text>
-        <rect class="adder" x="146" y="94" width="36" height="32" rx="4"/><rect class="adder" x="206" y="94" width="36" height="32" rx="4"/>
-        <path class="ink1" d="M158 126L164 119L170 126M218 126L224 119L230 126"/>
-        <text class="tagr" x="194" y="146" text-anchor="middle">sync2</text>
+      <svg class="fig" viewBox="0 0 300 150" role="img" aria-label="The expression mux(en, data, q) selects data when en is high and keeps q otherwise.">
+        <text x="150" y="25" text-anchor="middle">mux(<tspan class="highlight">en</tspan>, data, q)</text>
+        <path class="part" d="M123 53L177 71V123L123 141Z"/>
+        <path class="wire" d="M66 77H123M66 117H123M177 97H234M228 91L234 97L228 103"/>
+        <path class="accent" d="M150 37V62"/>
+        <text class="highlight" x="160" y="51">en</text>
+        <text x="17" y="82">data</text><text x="46" y="122">q</text>
+        <text x="132" y="82">1</text><text x="132" y="122">0</text>
+        <text x="244" y="102">next</text>
       </svg>
-      <h2>Clock domains in the type</h2>
-      <p>A <code>Signal&lt;1, Eth&gt;</code> and a <code>Signal&lt;1, Sys&gt;</code> cannot meet in logic. Cross with <code>sync2</code>, or the design does not compile.</p>
+      <h2>Readable for humans and agents</h2>
+      <p>It’s all Rust. Functions describe logic, types identify clock domains, and assertions spell out what the circuit must do. People and coding agents can read the design and its formal checks side by side.</p>
     </div>
     <div>
-      <svg class="fig wide" viewBox="0 0 435 150" aria-hidden="true">
-        <g class="sig-l"><text x="0" y="35">clk</text><text x="0" y="85">d</text><text x="0" y="131">out</text></g>
-        <path class="edge" d="M98 14V142M156 14V142M214 14V142M272 14V142M330 14V142M388 14V142"/>
-        <path class="hotbus" d="M40 80L44 69H97L101 80L97 91H44Z"/><path class="hotbus" d="M217 126L221 115H271L275 126L271 137H221Z"/>
-        <path class="ink1" d="M40 41H98V19H127.0V41H156V19H185.0V41H214V19H243.0V41H272V19H301.0V41H330V19H359.0V41H388V19H417.0V41H431.5"/>
-        <path class="ink1" d="M40 80L44 69H97L101 80L97 91H44ZM101 80L105 69H155L159 80L155 91H105ZM159 80L163 69H213L217 80L213 91H163ZM217 80L221 69H271L275 80L271 91H221ZM275 80L279 69H329L333 80L329 91H279ZM333 80L337 69H387L391 80L387 91H337Z"/>
-        <path class="ink1" d="M40 126L44 115H97L101 126L97 137H44ZM101 126L105 115H155L159 126L155 137H105ZM159 126L163 115H213L217 126L213 137H163ZM217 126L221 115H271L275 126L271 137H221ZM275 126L279 115H329L333 126L329 137H279ZM333 126L337 115H387L391 126L387 137H337ZM391 126L395 115H427.5L431.5 126L427.5 137H395Z"/>
-        <g class="val"><text x="70.5" y="85" text-anchor="middle" class="hot">3</text><text x="130.0" y="85" text-anchor="middle">7</text><text x="188.0" y="85" text-anchor="middle">1</text><text x="246.0" y="85" text-anchor="middle">4</text><text x="304.0" y="85" text-anchor="middle">0</text><text x="362.0" y="85" text-anchor="middle">0</text><text x="70.5" y="131" text-anchor="middle">0</text><text x="130.0" y="131" text-anchor="middle">0</text><text x="188.0" y="131" text-anchor="middle">0</text><text x="246.0" y="131" text-anchor="middle" class="hot">3</text><text x="304.0" y="131" text-anchor="middle">7</text><text x="362.0" y="131" text-anchor="middle">1</text><text x="411.25" y="131" text-anchor="middle">4</text></g>
-        <path class="red1" d="M101 6H153M106 2L101 6L106 10M148 2L153 6L148 10"/>
-        <text class="tagr" x="127.0" y="0" text-anchor="middle">T</text>
-      </svg>
-      <h2>Tested in Rust</h2>
-      <p><code>Dut</code> steps the circuit one clock edge at a time in a <code>#[test]</code>. This trace comes from <code>examples/pipeline.rs</code>: <code>out</code> repeats <code>d</code> three clocks later.</p>
-    </div>
-    <div>
-      <svg class="fig" viewBox="0 0 330 150" aria-hidden="true">
-        <text x="0" y="41">push</text>
-        <text x="302" y="41">pop</text>
-        <path class="ink1" d="M44 36H79M73 30L79 36L73 42M257 36H292M286 30L292 36L286 42"/>
-        <rect class="adder" x="88" y="15" width="160" height="42" rx="5"/>
-        <path class="ink1" d="M128 15V57M168 15V57M208 15V57"/>
-        <path class="ghost" d="M168 57V87"/>
-        <text x="168" y="104" text-anchor="middle">full == (count == 4)</text>
-        <path class="red1" d="M53 96L59 102L70 89"/>
+      <svg class="fig" viewBox="0 0 300 150" role="img" aria-label="Example counterexample to count less than 10. The counter advances from 7 to 10 and violates the assertion on the last cycle.">
+        <text x="150" y="25" text-anchor="middle">count.lt(10)</text>
+        <text x="0" y="66">clk</text><text x="0" y="106">count</text>
+        <path class="wire" d="M58 72H64V50H92V72H120V50H148V72H176V50H204V72H232V50H260V72H294"/>
+        <path class="part" d="M64 101L70 86H114L120 101L114 116H70ZM120 101L126 86H170L176 101L170 116H126ZM176 101L182 86H226L232 101L226 116H182Z"/>
+        <path class="accent" d="M232 101L238 86H282L288 101L282 116H238ZM260 116V140H240"/>
+        <g text-anchor="middle">
+          <text x="92" y="106">7</text><text x="148" y="106">8</text><text x="204" y="106">9</text>
+          <text class="highlight" x="260" y="106">10</text>
+        </g>
+        <text class="label highlight" x="232" y="145" text-anchor="end">Assertion fails</text>
       </svg>
       <h2>Formal verification</h2>
-      <p>With <code>#[koel::formal(prove)]</code>, a Rust harness checks every allowed input sequence. For this FIFO, <code>full</code> must be true exactly when it holds four items.</p>
+      <p>Koel exports your circuit and assertions to BTOR2. Coding agents can run rIC3 independently to prove a property or inspect a counterexample trace that shows exactly how it fails.</p>
     </div>
   </section>
 

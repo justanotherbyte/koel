@@ -27,7 +27,10 @@ fn main() {
 - **Widths in the type.** `Signal<8>` is an 8-bit value. Adding a `Signal<8>` to a `Signal<4>` does not compile.
 - **Rust as the generator.** Loops, functions, closures and constants are plain Rust. They run once, at elaboration, and leave hardware behind.
 - **Checks before output.** Width mismatches, combinational loops, unassigned registers and duplicate ports panic with a `koel:` message that names the signal.
-- **Two back ends.** `koel::hdl::verilog::emit(&circuit)` prints one Verilog-2001 module. `Dut` runs the same Verilog on Icarus Verilog or Verilator, so tests are ordinary `#[test]` functions.
+- **Clock domains in the type.** `Signal<8, Eth>` carries eight bits in the [Eth clock domain](domains.md). Rust rejects arithmetic that mixes domains.
+- **Single drivers.** You can borrow a wire to read it repeatedly. Assigning it consumes the wire, so a second assignment fails to compile.
+- **Formal verification.** Write assertions and assumptions alongside the logic in Rust. Koel emits BTOR2 for rIC3 to prove properties or find counterexample traces. See the [FIFO example](https://github.com/justanotherbyte/koel/blob/main/koel/examples/fifo.rs).
+- **Simulation and Verilog output.** `koel::hdl::verilog::emit(&circuit)` prints one Verilog-2001 module. `Dut` runs the same Verilog on Icarus Verilog or Verilator, so tests are ordinary `#[test]` functions.
 
 ## Current limits
 

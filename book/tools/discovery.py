@@ -13,14 +13,18 @@ REPO = "https://github.com/justanotherbyte/koel"
 
 index = [f"""# Koel
 
-> Koel is a Rust library for describing digital circuits, testing them in Rust and generating Verilog or SystemVerilog.
+> Koel is a hardware description language (HDL) embedded in Rust for RTL design, simulation, formal verification and Verilog or SystemVerilog generation.
+
+Rust functions describe logic. `Signal<W, D>` encodes bit width and clock domain. Rust checks width and domain compatibility at compile time, and ownership prevents multiple drivers on a wire. Koel checks for combinational loops during elaboration.
+
+Developers and coding agents can write assertions in Rust and run formal checks with Cargo. Koel generates a BTOR2 model for rIC3, which can prove a property under the stated assumptions or return a counterexample trace.
 
 The API is in alpha. The book is incomplete. Consult the source and tests for current behavior.
 
 ## Start here
 
 - [Koel homepage]({SITE}/)
-- [Quick start]({SITE}/index.md): Install Koel and emit Verilog for a small adder.
+- [Quick start]({SITE}/index.md): Build an adder, extend signal widths and run a FIFO proof.
 - [Full documentation]({SITE}/llms-full.txt): All chapters with Rust examples and generated Verilog.
 
 ## Documentation
@@ -72,7 +76,9 @@ index.append(f"""
 
 - [Koel repository]({REPO})
 - [Rust circuit examples]({REPO}/tree/main/koel/examples)
-- [Formal verification harnesses]({REPO}/blob/main/koel/tests/formal.rs)
+- [FIFO properties]({REPO}/blob/main/koel/examples/fifo.rs): Assertions, assumptions and a cover point for a four-entry FIFO.
+- [Formal verification harnesses]({REPO}/blob/main/koel/tests/formal.rs): Proofs, bounded model checking and coverage with rIC3.
+- [Compile-time errors]({REPO}/blob/main/koel/src/compile_fail.rs): Examples of operations rejected by Rust's type system.
 """)
 (BUILD / "llms.txt").write_text("\n".join(index))
 (BUILD / "llms-full.txt").write_text("\n\n---\n\n".join(full) + "\n")

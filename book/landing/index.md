@@ -1,8 +1,14 @@
 # Koel – Design hardware in Rust
 
-Koel is an embedded hardware description language for Rust. Write digital circuits as Rust functions, simulate them with Icarus Verilog or Verilator, and emit Verilog or SystemVerilog. This is the hardware design library at [koel.viswa.space](https://koel.viswa.space/).
+Koel is a hardware description language (HDL) embedded in Rust for register-transfer level (RTL) design and formal verification. Write digital circuits as Rust functions, simulate them with Icarus Verilog or Verilator, and emit Verilog or SystemVerilog. This is the hardware design library at [koel.viswa.space](https://koel.viswa.space/).
 
 Koel is in alpha. APIs may change between releases and the documentation is incomplete. Check the [source repository](https://github.com/justanotherbyte/koel) for current examples.
+
+## How Rust checks the circuit
+
+- **Single drivers.** Reading a `Wire` with `q()` borrows it. Calling `assign` takes ownership, so Rust rejects a second driver.
+- **Typed widths and clock domains.** In `Signal<8, Eth>`, `8` is the bit width and `Eth` identifies the clock domain. Adding signals of different widths requires explicit resizing. Rust rejects direct arithmetic across clock domains.
+- **Elaboration checks.** When Rust functions build the circuit graph, Koel detects invalid bit slices, unassigned registers and combinational loops.
 
 ## Build your first circuit
 
@@ -25,6 +31,16 @@ fn adder(a: Signal<4>, b: Signal<4>) -> Signal<5> {
 fn main() {
     print!("{}", koel::hdl::verilog::emit(&adder::circuit()));
 }
+```
+
+## Formal verification with BTOR2 and rIC3
+
+Developers and coding agents can read the logic and its properties in the same Rust module. Koel translates the circuit and properties into BTOR2 for the rIC3 model checker. A proof establishes that an assertion holds under the stated assumptions. A counterexample trace shows the inputs and states that violate it.
+
+For example, the [four-entry FIFO](https://github.com/justanotherbyte/koel/blob/main/koel/examples/fifo.rs) assumes no pushes when full and no pops when empty. It asserts that the count never exceeds four. With `rIC3` on your `PATH`, run the proof from the Koel repository root:
+
+```sh
+cargo test -p koel --test formal fifo_proves -- --exact
 ```
 
 ## Explore Koel
