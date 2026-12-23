@@ -1,8 +1,5 @@
 # Clock domains
 
-> [!WARNING]
-> These docs haven't been written yet. Expect them to be incomplete and likely incorrect.
-
 Every `Signal` carries a clock domain in its type: `Signal<W, D>`. `D` defaults to `Sys`, so `Signal<8>` is `Signal<8, Sys>` and single-clock designs never mention domains. The domain exists only in Rust types. The Verilog does not change.
 
 ## Declaring domains
@@ -70,4 +67,4 @@ let s = reg_fb(&spec, |s: RxState<D>| RxState { busy: /* ... */, shift: /* ... *
 
 - `sync2` guarantees a synchroniser exists, not that two flops give enough MTBF at your clock rate.
 - Bits synchronised separately and then combined can glitch (reconvergence). The types allow it.
-- Multi-bit values need a Gray-coded counter or an async FIFO. koel does not have these yet.
+- Choose a crossing scheme that fits the data. A Gray-coded counter can transfer a pointer. For a stream of words, use an asynchronous FIFO or a handshake that holds the data stable until the receiver acknowledges it.

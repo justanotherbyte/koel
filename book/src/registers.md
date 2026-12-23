@@ -1,9 +1,6 @@
 # Registers and clocks
 
-> [!WARNING]
-> These docs haven't been written yet. Expect them to be incomplete and likely incorrect.
-
-koel has no implicit clock. Every register names its clock, and optionally its reset, through a `RegSpec`.
+Koel has no implicit clock. Every register names its clock, and optionally its reset, through a `RegSpec`.
 
 ## Clock, Reset and RegSpec
 
@@ -25,7 +22,7 @@ Build one `RegSpec` and share it between registers in the same clock domain. Lea
 
 `reg(&spec, d)` registers a value you already have.
 
-`reg_fb(&spec, |q: Signal<8>| next)` passes the register's own output `q` to a closure that returns the next value. Annotate `q` so koel knows the width. Use it for counters and accumulators:
+`reg_fb(&spec, |q: Signal<8>| next)` passes the register's own output `q` to a closure that returns the next value. Annotate `q` so Koel knows the width. Use it for counters and accumulators:
 
 ```rust
 let count = reg_fb(&spec, |q: Signal<8>| q + 1);
@@ -44,7 +41,7 @@ state.assign(next);
 
 ```rust
 let count = Reg::<8>::new(&spec);
-let done = count.q() == 9;
+let done = count.q().eq(9);
 count.assign_fb(|q| mux(done, 0, q + 1));
 ```
 

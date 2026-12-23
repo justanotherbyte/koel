@@ -1,71 +1,96 @@
-# Elaboration errors
+# Compile-time and elaboration checks
 
-> [!WARNING]
-> These docs haven't been written yet. Expect them to be incomplete and likely incorrect.
-
-koel checks a circuit while `circuit()` or `Circuit::build` runs. A failed check panics with a message that starts with `koel:`. Named signals appear in backticks; unnamed ones appear as `#<node> (<op>)`.
-
-## Width mismatch
+Suppose you want the low byte of a 16-bit word. Both of these functions contain a width mistake. Only one will get past `cargo check`.
 
 ```rust
-let a: Signal<4> = input("a");
-let x: Signal<3> = a.bits(3, 0); // 4 bits selected, 3 requested
+#[koel::module]
+fn first(word: Signal<16>) -> Signal<8> {
+    word
+}
+
+#[koel::module]
+fn second(word: Signal<16>) -> Signal<8> {
+    word.bits(8, 0)
+}
 ```
 
-```text
-koel: width mismatch in #1 (Select { hi: 3, lo: 0 }): input widths [4], output width 3
-```
+In `first`, Rust sees a 16-bit return value where the signature promises eight bits. In `second`, Rust infers an eight-bit result for `bits` from the return type. The indices are ordinary Rust values. Koel sees them when you run `second::circuit()` and discovers that the inclusive range 8 down to 0 selects **nine** bits.
 
-Shrinking with `zext` or `sext` fails the same way. A width of 0 fails with `has width 0`.
+The fix for both is `word.bits(7, 0)`. The difference matters when you test a generator. Compiling the generator checks its Rust types. Elaborating it checks the particular hardware you asked it to build.
 
-## Combinational loop
+## What the types tell you
+
+A `Signal<W, D>` carries two pieces of information across every function boundary. Arithmetic requires matching widths and domains. If a byte counter increments by a four-bit amount, make the conversion explicit.
 
 ```rust
-let w = Wire::<4>::new();
-w.q().named("w");
-let x = (w.q() + a).named("x");
-w.assign(x);
+#[koel::module]
+fn advance(count: Signal<8>, delta: Signal<4>) -> Signal<8> {
+    count + delta.zext::<8>()
+}
 ```
 
-```text
-koel: combinational loop: `w` -> `x` -> `w`
-```
+This addition wraps at 256. If you need the carry, widen **both** operands to nine bits before adding. Widening the result afterwards can only extend the eight bits you kept.
 
-Put a register in the loop, or rethink the logic.
+The second type parameter defaults to `Sys`. Changing `delta` to `Signal<4, Eth>` makes the addition fail even after widening. Extending a signal preserves its clock domain. Choose a transfer protocol that delivers a coherent word in the receiving domain. Synchronizing each bit separately can give you a mixture of two words. See [Clock domains](domains.md).
 
-## Register never assigned
+### One driver, many readers
+
+A `Wire` gives you a handle to a connection you intend to make later. Reading it borrows the handle. Driving it consumes the handle.
 
 ```rust
-let r = Reg::<4>::new(&spec);
-output("o", r.q());
-drop(r); // no r.assign(...)
+let w = Wire::<8>::new();
+let next = w.q() + 1;
+let zero = w.q().eq(0);
+w.assign(a);
+w.assign(b); // Rust reports use of a moved value
 ```
 
-```text
-koel: register #1 (Reg { clock: NodeId(0), reset: None, reset_value: 0, enable: None }) declared but never assigned
-```
+If a control signal chooses the driver, replace both assignments with `w.assign(mux(sel, a, b))`. Both sources exist in the circuit. The mux chooses which value reaches the wire.
 
-The compiler warns about this first: `Reg` and `Wire` are `#[must_use]`.
+Ownership prevents a second assignment, but Rust can still drop the handle before the first. Koel checks for undriven wires and registers during elaboration. If you see “declared but never assigned”, look for an early return or a Rust configuration branch that skips `assign`.
 
-## Duplicate port
+## What the graph tells you
+
+Each call to `circuit()` starts a fresh graph. A signal is a handle into that graph, so keep reusable logic in functions that create signals on demand. Caching a signal between builds will give you a “signal from a different circuit” error.
+
+A graph also tells Koel whether a feedback path crosses a clock edge. This accumulator has one driver and matching widths, yet it cannot elaborate.
 
 ```rust
-let a: Signal<1> = input("a");
-output("a", a);
+#[koel::module]
+fn accumulate(a: Signal<4>) -> Signal<4> {
+    let w = Wire::<4>::new();
+    let current = w.q().named("current");
+    let next = (current + a).named("next");
+    w.assign(next);
+    current
+}
 ```
 
-```text
-koel: duplicate port name `a`
-```
-
-## Signal outside elaboration
+Follow the names in the loop diagnostic. To compute `next`, the adder needs `current`. The only source for `current` is that same adder. If the intent is to add once per cycle, put the previous sum in a register.
 
 ```rust
-let one: Signal<4> = constant(1); // not inside a module
+#[koel::module]
+fn accumulate(clk: Clock, rst: Reset, a: Signal<4>) -> Signal<4> {
+    let spec = RegSpec::new(clk).reset(rst);
+    reg_fb(&spec, |current: Signal<4>| current + a)
+}
 ```
 
-```text
-koel: signal used outside module elaboration; build circuits with `Circuit::build` or a `#[koel::module]` function's `circuit()`
+This changes the timing. If the interface promises a combinational result, look for the missing independent input instead.
+
+## Test the configurations you ship
+
+A plain Rust test can exercise elaboration without a simulator. For the [FIFO](examples/fifo.md), you could put this next to the module.
+
+```rust
+#[test]
+fn supported_word_widths() {
+    let _ = fifo::circuit::<1>();
+    let _ = fifo::circuit::<8>();
+    let _ = fifo::circuit::<32>();
+}
 ```
 
-A signal carried from one circuit into another fails with `koel: signal from a different circuit used while elaborating ...`.
+Include the smallest supported width and configurations that take different Rust branches. A slice that works on a 32-bit bus may reach past the end of a narrower one.
+
+A successful build still leaves a question open. Does the circuit do what the caller expects? Swapping the inputs to a mux can pass every check here. Use [simulation](simulation.md) for concrete transactions and [formal verification](formal.md) for rules that should hold across all legal inputs.

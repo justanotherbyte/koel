@@ -176,3 +176,5 @@ blockquote p { margin: 0.4rem 0; }
 .nav-chapters:hover { color: var(--ink); background: none; }
 .mobile-nav-chapters { background: var(--paper-2); border-radius: var(--r-s); }
 #mdbook-searchbar { border-radius: var(--r-s); }
+
+:is(.coal, .navy, .ayu) .koel-logo { filter: invert(1); }

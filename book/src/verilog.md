@@ -1,19 +1,26 @@
 # Verilog and SystemVerilog output
 
-> [!WARNING]
-> These docs haven't been written yet. Expect them to be incomplete and likely incorrect.
+Use `Verilog.write` to save a design as Verilog-2001. For SystemVerilog, use `SystemVerilog.write` with the same circuits. Both methods come from the `HDLTransformer` trait.
 
-Both backends implement `HDLTransformer` and return one module as a `String`. You can generate both files from the same circuit.
+## Write to a file
+
+Replace `main` in the [cookbook counter](examples/counter.md) with this function. The same circuit supplies both files.
 
 ```rust
-use koel::hdl::{HDLTransformer, Verilog, SystemVerilog};
+fn main() -> std::io::Result<()> {
+    use koel::hdl::{HDLTransformer, Output, SystemVerilog, Verilog};
 
-let circuit = counter::circuit();
-std::fs::write("counter.v", Verilog.transform(&circuit))?;
-std::fs::write("counter.sv", SystemVerilog.transform(&circuit))?;
+    let circuits = [counter::circuit()];
+    Verilog.write(&circuits, Output::File("counter.v".as_ref()))?;
+    SystemVerilog.write(&circuits, Output::File("counter.sv".as_ref()))
+}
 ```
 
-To write several modules, use `write` with an `Output`. `Output::Directory` writes one `<name>.v` or `<name>.sv` per module and a `filelist.f` of relative paths. `Output::File` replaces only the named file with all modules.
+`Output::File` creates or replaces the named file. Relative paths start in the current working directory. If you pass several circuits, Koel writes their modules in order to the same file. The backend determines the language, so changing the file extension alone won’t switch formats.
+
+## Write one file per module
+
+`Output::Directory` writes one `<name>.v` or `<name>.sv` per module and a `filelist.f` of relative paths.
 
 Use a dedicated directory for `Output::Directory`. Koel deletes **all files and subdirectories** there before writing the new design. It refuses to clear a symlink, the working directory, or any of its ancestors.
 
@@ -24,11 +31,13 @@ SystemVerilog.write(&[adder, top], Output::Directory("rtl".as_ref()))?;
 // rtl/adder.sv, rtl/top.sv, rtl/filelist.f
 ```
 
-A module name repeated with the same body is written once. The same name with a different body, or a name that is not a plain file name, returns an `InvalidInput` error.
+A module name repeated with the same body is written once. Reusing a name for different definitions returns an `InvalidInput` error. Directory output also rejects unsafe file names.
 
-SystemVerilog uses `logic` declarations and `always_ff` blocks. The Verilog-2001 backend is also available as `koel::hdl::verilog::emit(&circuit)`.
+## Inspect the generated RTL
 
-For the counter from the [introduction](introduction.md), Verilog output looks like this.
+SystemVerilog uses `logic` declarations and `always_ff` blocks.
+
+For the [cookbook counter](examples/counter.md), Verilog output looks like this.
 
 ```verilog
 {{#include ../../koel/tests/snapshots/examples__counter_verilog.snap:5:}}
@@ -49,6 +58,6 @@ For the counter from the [introduction](introduction.md), Verilog output looks l
 
 ## What is left out
 
-koel drops logic that no output depends on. Input ports stay even when unused, so the module interface matches the function signature.
+Koel keeps all input ports, external instances and the logic needed by outputs, instances and formal properties. The property statements themselves are omitted from the RTL.
 
 Identical nodes are merged when they are built: `a + b` written twice produces one adder.
