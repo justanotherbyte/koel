@@ -21,6 +21,7 @@ cargo add koel --git https://github.com/justanotherbyte/koel
 This module adds two four-bit signals. Widening both inputs to five bits preserves the carry.
 
 ```rust
+use koel::hdl::{HDLTransformer, Output, Verilog};
 use koel::prelude::*;
 
 #[koel::module]
@@ -28,10 +29,12 @@ fn adder(a: Signal<4>, b: Signal<4>) -> Signal<5> {
     a.zext::<5>() + b.zext::<5>()
 }
 
-fn main() {
-    print!("{}", koel::hdl::verilog::emit(&adder::circuit()));
+fn main() -> std::io::Result<()> {
+    Verilog.write(&[adder::circuit()], Output::File("adder.v".as_ref()))
 }
 ```
+
+Run `cargo run` to write `adder.v` in the current directory.
 
 ## Formal verification with BTOR2 and rIC3
 

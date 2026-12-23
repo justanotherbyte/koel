@@ -1,8 +1,5 @@
 # Signals
 
-> [!WARNING]
-> These docs haven't been written yet. Expect them to be incomplete and likely incorrect.
-
 `Signal<W>` is a handle to a `W`-bit value in the circuit being built. It is `Copy`, so pass it around freely. Creating a signal adds a node to the graph; it computes nothing.
 
 `W` is a const generic of at least 1, with no upper limit.
@@ -88,7 +85,7 @@ In ordinary functions, nested items and arguments to other macros, use the corre
 let a: Signal<4> = input("a");
 let z: Signal<8> = a.zext();        // zero-extend
 let s: Signal<8> = a.sext();        // sign-extend
-let lo: Signal<2> = a.bits(1, 0);   // bits 1..=0
+let lo: Signal<2> = a.bits(1, 0);   // bits 1 and 0
 let top: Signal<1> = a.bit(3);
 let both: Signal<12> = s.concat(a); // {s, a}: s is the high bits
 ```
@@ -116,7 +113,7 @@ let idx: Signal<3> = input("idx");
 let b = x.bit(idx);                 // x[idx]
 ```
 
-A signal index past the top bit gives 0, like `x >> idx`. koel emits a range check only when the index is wide enough to go past the top. A 4-bit `idx` gives `idx < 4'd8 ? x[idx[2:0]] : 1'd0`. A constant index past the top panics during elaboration.
+A signal index past the top bit gives 0, as if you had shifted right by the index and read bit zero. Koel emits a range check only when the index is wide enough to go past the top. A 4-bit `idx` gives `idx < 4'd8 ? x[idx[2:0]] : 1'd0`. A constant index past the top panics during elaboration.
 
 ## Mux
 
@@ -149,7 +146,7 @@ let y: Signal<8> = select!(op {
 
 Keys are integer constants. The `_` arm covers every key not listed. Without it, elaboration panics unless the arms cover every value of `op`. A key listed twice, or a key that doesn't fit in `op`, fails `cargo build`. `cargo check` doesn't evaluate these assertions, so it misses both.
 
-`select!` builds a tree of 2:1 muxes, one level per bit of `op`. Arms can be bundles. The [traffic light](examples/fsm.md) example uses `select!` for its next-state logic.
+`select!` builds a tree of 2:1 muxes, at most one level per bit of `op`. Arms can be bundles. The [traffic light](examples/fsm.md) example uses `select!` for its next-state logic.
 
 ## Enums
 
@@ -193,4 +190,4 @@ dut.step();
 assert_eq!(dut.get("last"), Opcode::Load);
 ```
 
-Put the signal on the left of a comparison: `s == State::Done`. `s` is still a plain `Signal<2>`, so koel doesn't stop you from comparing it with a variant of another enum. Using a variant as a signal narrower than `WIDTH` fails `cargo build`, but not `cargo check`.
+Put the signal on the left of a comparison: `s == State::Done`. `s` is still a plain `Signal<2>`, so Koel doesn't stop you from comparing it with a variant of another enum. Using a variant as a signal narrower than `WIDTH` fails `cargo build`, but not `cargo check`.

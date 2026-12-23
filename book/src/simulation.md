@@ -1,16 +1,13 @@
 # Simulation
 
-> [!WARNING]
-> These docs haven't been written yet. Expect them to be incomplete and likely incorrect.
-
-koel simulates a circuit by handing its Verilog to a real simulator. `Dut<S>` (device under test) runs one circuit on backend `S`:
+Koel simulates a circuit by handing its Verilog to a real simulator. `Dut<S>` (device under test) runs one circuit on backend `S`:
 
 | Backend | Needs | Build per circuit | Good for |
 |---|---|---|---|
 | `Icarus` | `iverilog` and `vvp` on `PATH` | about 12 ms | many short tests, X and Z |
 | `Verilator` | `verilator` and `g++` on `PATH` | about 0.5 s, plus 2.6 s once | long runs, about 15 M cycles/s |
 
-koel passes each simulator's behavior through unchanged. An unreset register reads X on Icarus and 0 on Verilator. Pick the simulator whose semantics you want to test against.
+Koel passes each simulator's behavior through unchanged. An unreset register reads X on Icarus and 0 on Verilator. Pick the simulator whose semantics you want to test against.
 
 Builds are cached in `<temp dir>/koel-sim`, keyed by the generated Verilog and the tool version.
 
@@ -39,10 +36,10 @@ let mut dut = Dut::<Verilator>::open(&c)?;
 
 | Method | Does |
 |---|---|
-| `dut.set("en", 1)` | Drives an input port with a `u64` or `Bits`. A narrower value is zero-extended. A wider one panics. |
+| `dut.set("en", 1)` | Drives an input with a `u64`, `Bits` or a Koel enum variant. Panics if the value needs more bits than the port has. |
 | `dut.eval()` | Settles combinational logic after `set`. |
 | `dut.tick("clk")` | One rising edge on `clk`: drive it low, settle, drive it high, settle. |
-| `dut.step()` | `tick` on the circuit's only clock. Panics if it has more than one. |
+| `dut.step()` | `tick` on the circuit's only clock. Requires exactly one clock. |
 | `dut.get("out")` | Reads any live signal by its Verilog name, as a `Logic`. |
 
 `get` reads ports, named nodes and `_tN` temporaries. A name that does not exist panics with `koel: no signal named ...`.

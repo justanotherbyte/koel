@@ -63,8 +63,8 @@ for i, (title, path) in enumerate(chapters):
         annotate(DOCS / "index.html", url, "index.md")
         (DOCS / "index.md").write_text(source.read_text())
 
-    if path.startswith("examples/") and "## Examples" not in index:
-        index.extend(["", "## Examples", ""])
+    if path.startswith("examples/") and "## Cookbook" not in index:
+        index.extend(["", "## Cookbook", ""])
     index.append(f"- [{title}]({markdown})")
     # Relative chapter links otherwise break when the book is read at the root.
     body = re.sub(r"\]\(([^)\s]+\.md(?:#[^)]+)?)\)",

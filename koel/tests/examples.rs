@@ -8,6 +8,8 @@ mod fsm_ex;
 mod memory_ex;
 #[path = "../examples/pipeline.rs"]
 mod pipeline_ex;
+#[path = "../examples/spi.rs"]
+mod spi_ex;
 #[path = "../examples/systolic.rs"]
 mod systolic_ex;
 #[path = "../examples/uart.rs"]
@@ -197,4 +199,9 @@ fn escape_module_name() {
             .transform(&c)
             .starts_with(r"module \module  (")
     );
+}
+
+#[test]
+fn spi_transmits_every_byte() {
+    spi_ex::check();
 }
