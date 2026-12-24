@@ -1,27 +1,27 @@
 ---
 source: koel/tests/examples.rs
-expression: koel::hdl::verilog::emit(&c)
+expression: "koel::hdl::verilog::emit(&c)"
 ---
 module fsm (
-  input wire [0:0] clk,
-  input wire [0:0] rst,
-  input wire [0:0] go,
-  output wire [0:0] red,
-  output wire [0:0] yellow,
-  output wire [0:0] green
+  input wire clk,
+  input wire rst,
+  input wire go,
+  output wire red,
+  output wire yellow,
+  output wire green
 );
   reg [1:0] s;
   wire [1:0] _t0;
-  wire [0:0] red_1;
+  wire red_1;
   wire [1:0] _t1;
-  wire [0:0] green_1;
+  wire green_1;
   wire [1:0] _t2;
-  wire [0:0] yellow_1;
+  wire yellow_1;
   wire [1:0] _t3;
-  wire [0:0] _t4;
+  wire _t4;
   wire [1:0] _t5;
   wire [1:0] _t6;
-  wire [0:0] _t7;
+  wire _t7;
   wire [1:0] next;
   assign _t0 = 2'd0;
   assign red_1 = s == _t0;

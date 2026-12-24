@@ -491,13 +491,13 @@ Generate the Verilog and write a Rust simulation test for all 256 input pairs. R
   <span class="kw">input</span> <span class="kw">wire</span> [3:0] a,
   <span class="kw">input</span> <span class="kw">wire</span> [3:0] b,
   <span class="kw">output</span> <span class="kw">wire</span> [3:0] sum,
-  <span class="kw">output</span> <span class="kw">wire</span> [0:0] carry
+  <span class="kw">output</span> <span class="kw">wire</span> carry
 );
   <span class="kw">wire</span> [4:0] _t0;
   <span class="kw">wire</span> [4:0] _t1;
   <span class="kw">wire</span> [4:0] wide;
   <span class="kw">wire</span> [3:0] sum_1;
-  <span class="kw">wire</span> [0:0] carry_1;
+  <span class="kw">wire</span> carry_1;
   <span class="kw">assign</span> _t0 = {1&#x27;d0, a};
   <span class="kw">assign</span> _t1 = {1&#x27;d0, b};
   <span class="kw">assign</span> wide = _t0 + _t1;
@@ -534,7 +534,7 @@ Generate the Verilog and write a Rust simulation test for all 256 input pairs. R
 6</pre><pre><code><span class="cm">#[koel::module]</span>
 <span class="kw">pub</span> <span class="kw">fn</span> counter(clk: <span class="ty">Clock</span>, rst: <span class="ty">Reset</span>, en: <span class="ty">Signal</span>&lt;1&gt;) -&gt; <span class="ty">Signal</span>&lt;8&gt; {
     <span class="kw">let</span> spec = <span class="ty">RegSpec</span>::new(clk).reset(rst);
-    <span class="kw">let</span> count = reg_fb(&amp;spec, |q: <span class="ty">Signal</span>&lt;8&gt;| q + constant(1)).enable(en);
+    <span class="kw">let</span> count = reg_fb(&amp;spec, |q: <span class="ty">Signal</span>&lt;8&gt;| q + 1).enable(en);
     count
 }</code></pre></div></figure>
         <figure><figcaption>counter.v <span>Verilog-2001</span></figcaption><div class="code" tabindex="0" aria-label="counter.v"><pre class="ln" aria-hidden="true">1
@@ -553,9 +553,9 @@ Generate the Verilog and write a Rust simulation test for all 256 input pairs. R
 14
 15
 16</pre><pre><code><span class="kw">module</span> counter (
-  <span class="kw">input</span> <span class="kw">wire</span> [0:0] clk,
-  <span class="kw">input</span> <span class="kw">wire</span> [0:0] rst,
-  <span class="kw">input</span> <span class="kw">wire</span> [0:0] en,
+  <span class="kw">input</span> <span class="kw">wire</span> clk,
+  <span class="kw">input</span> <span class="kw">wire</span> rst,
+  <span class="kw">input</span> <span class="kw">wire</span> en,
   <span class="kw">output</span> <span class="kw">wire</span> [7:0] out
 );
   <span class="kw">reg</span> [7:0] count;
@@ -594,8 +594,20 @@ Generate the Verilog and write a Rust simulation test for all 256 input pairs. R
 4
 5
 6
-7</pre><pre><code><span class="cm">#[koel::module]</span>
-<span class="kw">pub</span> <span class="kw">fn</span> memory(clk: <span class="ty">Clock</span>, we: <span class="ty">Signal</span>&lt;1&gt;, waddr: <span class="ty">Signal</span>&lt;2&gt;, wdata: <span class="ty">Signal</span>&lt;8&gt;, raddr: <span class="ty">Signal</span>&lt;2&gt;) -&gt; <span class="ty">Signal</span>&lt;8&gt; {
+7
+8
+9
+10
+11
+12
+13</pre><pre><code><span class="cm">#[koel::module]</span>
+<span class="kw">pub</span> <span class="kw">fn</span> memory(
+    clk: <span class="ty">Clock</span>,
+    we: <span class="ty">Signal</span>&lt;1&gt;,
+    waddr: <span class="ty">Signal</span>&lt;2&gt;,
+    wdata: <span class="ty">Signal</span>&lt;8&gt;,
+    raddr: <span class="ty">Signal</span>&lt;2&gt;,
+) -&gt; <span class="ty">Signal</span>&lt;8&gt; {
     <span class="kw">let</span> mem = <span class="ty">Mem</span>::&lt;8, 2&gt;::new(clk);
     <span class="kw">let</span> rdata = mem.read(raddr);
     mem.write(we, waddr, wdata);
@@ -617,8 +629,8 @@ Generate the Verilog and write a Rust simulation test for all 256 input pairs. R
 14
 15
 16</pre><pre><code><span class="kw">module</span> memory (
-  <span class="kw">input</span> <span class="kw">wire</span> [0:0] clk,
-  <span class="kw">input</span> <span class="kw">wire</span> [0:0] we,
+  <span class="kw">input</span> <span class="kw">wire</span> clk,
+  <span class="kw">input</span> <span class="kw">wire</span> we,
   <span class="kw">input</span> <span class="kw">wire</span> [1:0] waddr,
   <span class="kw">input</span> <span class="kw">wire</span> [7:0] wdata,
   <span class="kw">input</span> <span class="kw">wire</span> [1:0] raddr,
@@ -735,25 +747,25 @@ Generate the Verilog and write a Rust simulation test for all 256 input pairs. R
 38
 39
 40</pre><pre><code><span class="kw">module</span> fsm (
-  <span class="kw">input</span> <span class="kw">wire</span> [0:0] clk,
-  <span class="kw">input</span> <span class="kw">wire</span> [0:0] rst,
-  <span class="kw">input</span> <span class="kw">wire</span> [0:0] go,
-  <span class="kw">output</span> <span class="kw">wire</span> [0:0] red,
-  <span class="kw">output</span> <span class="kw">wire</span> [0:0] yellow,
-  <span class="kw">output</span> <span class="kw">wire</span> [0:0] green
+  <span class="kw">input</span> <span class="kw">wire</span> clk,
+  <span class="kw">input</span> <span class="kw">wire</span> rst,
+  <span class="kw">input</span> <span class="kw">wire</span> go,
+  <span class="kw">output</span> <span class="kw">wire</span> red,
+  <span class="kw">output</span> <span class="kw">wire</span> yellow,
+  <span class="kw">output</span> <span class="kw">wire</span> green
 );
   <span class="kw">reg</span> [1:0] s;
   <span class="kw">wire</span> [1:0] _t0;
-  <span class="kw">wire</span> [0:0] red_1;
+  <span class="kw">wire</span> red_1;
   <span class="kw">wire</span> [1:0] _t1;
-  <span class="kw">wire</span> [0:0] green_1;
+  <span class="kw">wire</span> green_1;
   <span class="kw">wire</span> [1:0] _t2;
-  <span class="kw">wire</span> [0:0] yellow_1;
+  <span class="kw">wire</span> yellow_1;
   <span class="kw">wire</span> [1:0] _t3;
-  <span class="kw">wire</span> [0:0] _t4;
+  <span class="kw">wire</span> _t4;
   <span class="kw">wire</span> [1:0] _t5;
   <span class="kw">wire</span> [1:0] _t6;
-  <span class="kw">wire</span> [0:0] _t7;
+  <span class="kw">wire</span> _t7;
   <span class="kw">wire</span> [1:0] next;
   <span class="kw">assign</span> _t0 = 2&#x27;d0;
   <span class="kw">assign</span> red_1 = s == _t0;
@@ -832,7 +844,7 @@ Generate the Verilog and write a Rust simulation test for all 256 input pairs. R
     <span class="kw">let</span> <span class="kw">mut</span> shifted = a.zext::&lt;16&gt;();
     <span class="kw">let</span> <span class="kw">mut</span> sum: <span class="ty">Signal</span>&lt;16&gt; = constant(0);
     <span class="kw">for</span> i <span class="kw">in</span> 0..4 {
-        sum = sum + mux(b.bit(i), shifted, constant(0));
+        sum = sum + mux(b.bit(i), shifted, 0);
         shifted = shifted + shifted;
     }
     sum
@@ -1037,8 +1049,8 @@ Generate the Verilog and write a Rust simulation test for all 256 input pairs. R
 171
 172
 173</pre><pre><code><span class="kw">module</span> systolic (
-  <span class="kw">input</span> <span class="kw">wire</span> [0:0] clk,
-  <span class="kw">input</span> <span class="kw">wire</span> [0:0] rst,
+  <span class="kw">input</span> <span class="kw">wire</span> clk,
+  <span class="kw">input</span> <span class="kw">wire</span> rst,
   <span class="kw">input</span> <span class="kw">wire</span> [3:0] a0,
   <span class="kw">input</span> <span class="kw">wire</span> [3:0] a1,
   <span class="kw">input</span> <span class="kw">wire</span> [3:0] b0,
@@ -1055,73 +1067,73 @@ Generate the Verilog and write a Rust simulation test for all 256 input pairs. R
   <span class="kw">reg</span> [15:0] c00_1;
   <span class="kw">wire</span> [15:0] _t0;
   <span class="kw">wire</span> [15:0] _t1;
-  <span class="kw">wire</span> [0:0] _t2;
+  <span class="kw">wire</span> _t2;
   <span class="kw">wire</span> [15:0] _t3;
   <span class="kw">wire</span> [15:0] _t4;
   <span class="kw">wire</span> [15:0] _t5;
-  <span class="kw">wire</span> [0:0] _t6;
+  <span class="kw">wire</span> _t6;
   <span class="kw">wire</span> [15:0] _t7;
   <span class="kw">wire</span> [15:0] _t8;
   <span class="kw">wire</span> [15:0] _t9;
-  <span class="kw">wire</span> [0:0] _t10;
+  <span class="kw">wire</span> _t10;
   <span class="kw">wire</span> [15:0] _t11;
   <span class="kw">wire</span> [15:0] _t12;
   <span class="kw">wire</span> [15:0] _t13;
-  <span class="kw">wire</span> [0:0] _t14;
+  <span class="kw">wire</span> _t14;
   <span class="kw">wire</span> [15:0] _t15;
   <span class="kw">wire</span> [15:0] _t16;
   <span class="kw">wire</span> [15:0] _t17;
   <span class="kw">reg</span> [15:0] c01_1;
   <span class="kw">wire</span> [15:0] _t18;
-  <span class="kw">wire</span> [0:0] _t19;
+  <span class="kw">wire</span> _t19;
   <span class="kw">wire</span> [15:0] _t20;
   <span class="kw">wire</span> [15:0] _t21;
   <span class="kw">wire</span> [15:0] _t22;
-  <span class="kw">wire</span> [0:0] _t23;
+  <span class="kw">wire</span> _t23;
   <span class="kw">wire</span> [15:0] _t24;
   <span class="kw">wire</span> [15:0] _t25;
   <span class="kw">wire</span> [15:0] _t26;
-  <span class="kw">wire</span> [0:0] _t27;
+  <span class="kw">wire</span> _t27;
   <span class="kw">wire</span> [15:0] _t28;
   <span class="kw">wire</span> [15:0] _t29;
   <span class="kw">wire</span> [15:0] _t30;
-  <span class="kw">wire</span> [0:0] _t31;
+  <span class="kw">wire</span> _t31;
   <span class="kw">wire</span> [15:0] _t32;
   <span class="kw">wire</span> [15:0] _t33;
   <span class="kw">wire</span> [15:0] _t34;
   <span class="kw">reg</span> [15:0] c10_1;
   <span class="kw">wire</span> [15:0] _t35;
-  <span class="kw">wire</span> [0:0] _t36;
+  <span class="kw">wire</span> _t36;
   <span class="kw">wire</span> [15:0] _t37;
   <span class="kw">wire</span> [15:0] _t38;
   <span class="kw">wire</span> [15:0] _t39;
-  <span class="kw">wire</span> [0:0] _t40;
+  <span class="kw">wire</span> _t40;
   <span class="kw">wire</span> [15:0] _t41;
   <span class="kw">wire</span> [15:0] _t42;
   <span class="kw">wire</span> [15:0] _t43;
-  <span class="kw">wire</span> [0:0] _t44;
+  <span class="kw">wire</span> _t44;
   <span class="kw">wire</span> [15:0] _t45;
   <span class="kw">wire</span> [15:0] _t46;
   <span class="kw">wire</span> [15:0] _t47;
-  <span class="kw">wire</span> [0:0] _t48;
+  <span class="kw">wire</span> _t48;
   <span class="kw">wire</span> [15:0] _t49;
   <span class="kw">wire</span> [15:0] _t50;
   <span class="kw">wire</span> [15:0] _t51;
   <span class="kw">reg</span> [15:0] c11_1;
   <span class="kw">wire</span> [15:0] _t52;
-  <span class="kw">wire</span> [0:0] _t53;
+  <span class="kw">wire</span> _t53;
   <span class="kw">wire</span> [15:0] _t54;
   <span class="kw">wire</span> [15:0] _t55;
   <span class="kw">wire</span> [15:0] _t56;
-  <span class="kw">wire</span> [0:0] _t57;
+  <span class="kw">wire</span> _t57;
   <span class="kw">wire</span> [15:0] _t58;
   <span class="kw">wire</span> [15:0] _t59;
   <span class="kw">wire</span> [15:0] _t60;
-  <span class="kw">wire</span> [0:0] _t61;
+  <span class="kw">wire</span> _t61;
   <span class="kw">wire</span> [15:0] _t62;
   <span class="kw">wire</span> [15:0] _t63;
   <span class="kw">wire</span> [15:0] _t64;
-  <span class="kw">wire</span> [0:0] _t65;
+  <span class="kw">wire</span> _t65;
   <span class="kw">wire</span> [15:0] _t66;
   <span class="kw">wire</span> [15:0] _t67;
   <span class="kw">wire</span> [15:0] _t68;

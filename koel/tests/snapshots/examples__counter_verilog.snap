@@ -1,11 +1,11 @@
 ---
 source: koel/tests/examples.rs
-expression: koel::hdl::verilog::emit(&c)
+expression: "koel::hdl::verilog::emit(&c)"
 ---
 module counter (
-  input wire [0:0] clk,
-  input wire [0:0] rst,
-  input wire [0:0] en,
+  input wire clk,
+  input wire rst,
+  input wire en,
   output wire [7:0] out
 );
   reg [7:0] count;

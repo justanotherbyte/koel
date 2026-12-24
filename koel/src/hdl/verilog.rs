@@ -126,15 +126,23 @@ impl Dialect {
             names[id.0] = identifier(&circuit.names[id.0]);
         }
         let name = |id: &NodeId| names[id.0].as_ref();
-        let range = |id: &NodeId| format!("[{}:0]", circuit.node(*id).width - 1);
+        // One-bit signals are scalars, which have no range and cannot be indexed.
+        let decl = |kind: &str, id: &NodeId| match circuit.node(*id).width {
+            1 => format!("{kind} {}", name(id)),
+            w => format!("{kind} [{}:0] {}", w - 1, name(id)),
+        };
+        let select = |id: &NodeId, index: &str| match circuit.node(*id).width {
+            1 => name(id).to_string(),
+            _ => format!("{}[{index}]", name(id)),
+        };
         let mut v = String::new();
 
         let ports: Vec<String> = circuit
             .order
             .iter()
             .filter_map(|id| match circuit.node(*id).op {
-                Op::Input(_) => Some(format!("  input {net} {} {}", range(id), name(id))),
-                Op::Output(_) => Some(format!("  output {net} {} {}", range(id), name(id))),
+                Op::Input(_) => Some(format!("  input {}", decl(net, id))),
+                Op::Output(_) => Some(format!("  output {}", decl(net, id))),
                 _ => None,
             })
             .collect();
@@ -160,7 +168,7 @@ impl Dialect {
                     ..
                 } => {
                     let last = crate::ir::mask(addr_bits);
-                    _ = writeln!(v, "  {storage} {} {} [0:{last}];", range(id), name(id));
+                    _ = writeln!(v, "  {} [0:{last}];", decl(storage, id));
                     if let Some(path) = init {
                         let path = path.display().to_string();
                         let path = path.replace('\\', "\\\\").replace('"', "\\\"");
@@ -173,9 +181,9 @@ impl Dialect {
                     } else {
                         ""
                     };
-                    _ = writeln!(v, "  {attr}{storage} {} {};", range(id), name(id))
+                    _ = writeln!(v, "  {attr}{};", decl(storage, id))
                 }
-                _ => _ = writeln!(v, "  {net} {} {};", range(id), name(id)),
+                _ => _ = writeln!(v, "  {};", decl(net, id)),
             }
         }
 
@@ -207,7 +215,7 @@ impl Dialect {
                     "{{{}}}",
                     n.inputs.iter().map(name).collect::<Vec<_>>().join(", ")
                 ),
-                Op::Select { hi, lo } => format!("{}[{hi}:{lo}]", a(0)),
+                Op::Select { hi, lo } => select(&n.inputs[0], &format!("{hi}:{lo}")),
                 Op::BitSelect => {
                     let [w, iw] = [0, 1].map(|i| circuit.node(n.inputs[i]).width);
                     // Verilator warns unless the index has exactly the bits `w` needs.
@@ -217,7 +225,7 @@ impl Dialect {
                         Ordering::Equal => a(1).to_string(),
                         Ordering::Greater => format!("{}[{}:0]", a(1), need - 1),
                     };
-                    let bit = format!("{}[{index}]", a(0));
+                    let bit = select(&n.inputs[0], &index);
                     // Verilog leaves an out-of-range select undefined.
                     if crate::ir::mask(iw) >= w as u64 {
                         format!("{} < {iw}'d{w} ? {bit} : 1'd0", a(1))
@@ -231,7 +239,10 @@ impl Dialect {
                     match (&n.op, pad) {
                         (_, 0) => a(0).to_string(),
                         (Op::Zext, _) => format!("{{{pad}'d0, {}}}", a(0)),
-                        _ => format!("{{{{{pad}{{{}[{}]}}}}, {}}}", a(0), iw - 1, a(0)),
+                        _ => {
+                            let sign = select(&n.inputs[0], &(iw - 1).to_string());
+                            format!("{{{{{pad}{{{sign}}}}}, {}}}", a(0))
+                        }
                     }
                 }
                 Op::Wire | Op::Output(_) => a(0).to_string(),

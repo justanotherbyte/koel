@@ -205,6 +205,64 @@ fn bit_by_signal_guards_only_indexes_that_can_overflow() {
 }
 
 #[test]
+fn one_bit_signals_are_scalars() {
+    use koel::hdl::{HDLTransformer, SystemVerilog, Verilog};
+
+    let c = Circuit::build("t", || {
+        let spec = RegSpec::new(input("clk"));
+        let a: Signal<1> = input("a");
+        let i: Signal<2> = input("i");
+        output("constant", a.bit(0));
+        output("dynamic", a.bit(i));
+        output("extended", a.sext::<4>());
+        output("q", reg(&spec, a).named("state"));
+        let mem = Mem::<1, 2>::new(input("clk2"));
+        output("read", mem.read(i));
+        mem.write(a, i, a);
+    });
+    let v = Verilog.transform(&c);
+    let sv = SystemVerilog.transform(&c);
+    for (source, needles) in [
+        (
+            &v,
+            [
+                "input wire a,",
+                "output wire q,",
+                "reg state;",
+                "reg _t3 [0:3];",
+            ],
+        ),
+        (
+            &sv,
+            [
+                "input logic a,",
+                "output logic q,",
+                "logic state;",
+                "logic _t3 [0:3];",
+            ],
+        ),
+    ] {
+        for needle in needles {
+            assert!(source.contains(needle), "missing `{needle}` in\n{source}");
+        }
+        assert!(!source.contains("[0:0]"), "{source}");
+    }
+
+    // Indexing a scalar is illegal, so this also checks that the selects compile.
+    let mut dut = Dut::<Icarus>::open(&c).unwrap();
+    for a in 0..2 {
+        dut.set("a", a);
+        for i in 0..4 {
+            dut.set("i", i);
+            dut.eval();
+            assert_eq!(dut.get("constant"), a);
+            assert_eq!(dut.get("dynamic"), if i == 0 { a } else { 0 });
+            assert_eq!(dut.get("extended"), a * 0xf);
+        }
+    }
+}
+
+#[test]
 #[should_panic(expected = "width mismatch in #1 (Select { hi: 8, lo: 8 })")]
 fn constant_bit_out_of_range_fails_elaboration() {
     Circuit::build("t", || {
