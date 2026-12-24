@@ -12,6 +12,7 @@
 - [Clock domains](domains.md)
 - [Simulation](simulation.md)
 - [Verilog output](verilog.md)
+- [Pin constraints](pins.md)
 
 # Deep dives
 

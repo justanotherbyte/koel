@@ -395,8 +395,12 @@ from_integer!(
     u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize
 );
 
-/// Types that can be a module input port.
-pub trait Port {
+/// Types that can be a module input port. Only koel and `derive(Interface)` implement it.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a koel port type",
+    note = "use `Clock`, `Reset`, `Signal`, or a `#[derive(Interface)]` struct of them"
+)]
+pub trait Port: crate::pins::Shaped {
     fn input(name: &str) -> Self;
 }
 

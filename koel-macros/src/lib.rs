@@ -3,6 +3,7 @@
 mod cat;
 mod comparisons;
 mod extern_module;
+mod pins;
 mod select;
 
 use proc_macro::TokenStream;
@@ -82,6 +83,13 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
         })
         .collect::<syn::Result<Vec<_>>>()?;
 
+    let mut port_tys: Vec<&Type> = Vec::new();
+    for arg in &f.sig.inputs {
+        if let FnArg::Typed(pt) = arg {
+            port_tys.push(&pt.ty);
+        }
+    }
+
     // None = single return value, Some(n) = n-tuple.
     let tuple_len = match &f.sig.output {
         ReturnType::Default => {
@@ -91,11 +99,22 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
             ));
         }
         ReturnType::Type(_, ty) => match &**ty {
-            Type::Tuple(t) => Some(t.elems.len()),
-            _ => None,
+            Type::Tuple(t) => {
+                port_tys.extend(&t.elems);
+                Some(t.elems.len())
+            }
+            ty => {
+                port_tys.push(ty);
+                None
+            }
         },
     };
     let n_out = tuple_len.unwrap_or(1);
+    let port_shapes: Vec<_> = port_tys
+        .iter()
+        .map(|ty| quote!(<#ty as ::koel::__private::Shaped>::SHAPE))
+        .collect();
+    let n_ports = port_shapes.len();
 
     let names = match explicit {
         Some(names) if names.len() != n_out => {
@@ -112,6 +131,12 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
         None if tuple_len.is_none() => vec![None],
         None => tail_names(f, n_out)?.into_iter().map(Some).collect(),
     };
+    // A bare return has no name, so its ports get no prefix.
+    let port_names: Vec<String> = params
+        .iter()
+        .map(|p| p.unraw().to_string())
+        .chain(names.iter().map(|n| n.clone().unwrap_or_default()))
+        .collect();
     let names: Vec<TokenStream2> = names
         .iter()
         .map(|n| match n {
@@ -153,6 +178,13 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
         #vis struct #fname {}
 
         impl #fname {
+            #[doc(hidden)]
+            pub const fn __koel_ports #impl_g ()
+                -> [(&'static str, ::koel::pins::Shape); #n_ports] #where_g
+            {
+                [#((#port_names, #port_shapes)),*]
+            }
+
             #[doc = #doc]
             pub fn circuit #impl_g () -> ::koel::Circuit #where_g {
                 // shortcut: every generic instance shares the fn name; add the const args to it once submodules exist.
@@ -165,6 +197,34 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
             }
         }
     })
+}
+
+/// Map a module's ports to package pins, checked while the crate compiles.
+///
+/// ```ignore
+/// use koel_vivado::{Lvcmos33, Pin};
+///
+/// #[koel::pins(blink::<2>)]
+/// struct Board {
+///     clk: Pin<"E3", Lvcmos33>,
+///     led: (Pin<"H5", Lvcmos33>, Pin<"J5", Lvcmos33>), // bit 0 first
+/// }
+/// ```
+///
+/// Each field names a port. A nested `#[koel::pins]` struct `uart` holds the ports
+/// `uart_field`. The build fails if a port has no pin or the wrong number of pins, if a
+/// field isn't a port, or if a pin is used twice. `Board::circuit()` elaborates the module
+/// with the same generics. Without a module, the struct is only for nesting.
+#[proc_macro_attribute]
+pub fn pins(attr: TokenStream, item: TokenStream) -> TokenStream {
+    let module = if attr.is_empty() {
+        None
+    } else {
+        Some(syn::parse_macro_input!(attr as syn::Path))
+    };
+    pins::expand(module, syn::parse_macro_input!(item as syn::ItemStruct))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
 }
 
 /// A `#[test]` that runs on a fresh simulation of a `#[koel::module]`.
@@ -565,6 +625,7 @@ fn derive_interface_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> 
     };
     let out_where = bounds(quote!(::koel::Interface));
     let in_where = bounds(quote!(::koel::Port));
+    let shape_where = bounds(quote!(::koel::__private::Shaped));
     let members: Vec<syn::Member> = data.fields.members().collect();
     let fields: Vec<String> = members
         .iter()
@@ -586,8 +647,14 @@ fn derive_interface_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> 
             ::core::option::Option::Some(&::koel::__private::port_name(#prefix, #f)),
         );)
     });
-    let tys = data.fields.iter().map(|f| &f.ty);
+    let tys: Vec<_> = data.fields.iter().map(|f| &f.ty).collect();
     Ok(quote! {
+        impl #impl_g ::koel::__private::Shaped for #name #ty_g #shape_where {
+            const SHAPE: ::koel::pins::Shape = ::koel::pins::Shape::Group(
+                &[#((#fields, <#tys as ::koel::__private::Shaped>::SHAPE)),*],
+            );
+        }
+
         impl #impl_g ::koel::Interface for #name #ty_g #out_where {
             fn output_ports(self, prefix: ::core::option::Option<&str>) {
                 #(#outs)*
