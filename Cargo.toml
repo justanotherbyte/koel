@@ -1,3 +1,3 @@
 [workspace]
 resolver = "3"
-members = ["koel", "koel-macros"]
+members = ["koel", "koel-macros", "koel-vivado", "koel-quartus"]

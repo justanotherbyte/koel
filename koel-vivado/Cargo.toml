@@ -1,0 +1,15 @@
+[package]
+name = "koel-vivado"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Vivado pin constraints for koel"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/justanotherbyte/koel"
+
+[dependencies]
+koel = { path = "../koel", version = "=0.2.0" }
+
+[dev-dependencies]
+insta = "1"
+koel-quartus = { path = "../koel-quartus" }

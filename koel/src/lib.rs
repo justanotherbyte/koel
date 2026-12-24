@@ -49,6 +49,7 @@ pub mod hdl;
 mod interface;
 pub mod ir;
 mod mem;
+pub mod pins;
 mod reg;
 mod select;
 mod signal;
@@ -60,7 +61,7 @@ pub use circuit::Circuit;
 pub use domain::{Async, Domain, Sys, assume_domain, sync2};
 pub use interface::Interface;
 pub use koel_macros::{
-    Bundle, Domain, Enum, Interface, cat, extern_module, formal, module, select, test,
+    Bundle, Domain, Enum, Interface, cat, extern_module, formal, module, pins, select, test,
 };
 pub use mem::{Mem, MemReader};
 pub use reg::{Clock, Reg, RegSpec, Reset, Wire, reg, reg_fb};
@@ -72,6 +73,7 @@ pub use sim::{Dut, Icarus, Logic, Verilator};
 pub mod __private {
     use crate::Signal;
     pub use crate::comparison::{Cmp, HardwareCmp};
+    pub use crate::pins::Shaped;
 
     /// `Named(x).__koel_name(n)` names `x` if it is a `Signal`, else returns it untouched.
     /// The inherent method wins over the `NameAny` trait method when it applies.

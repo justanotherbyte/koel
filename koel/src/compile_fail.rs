@@ -344,3 +344,18 @@ pub struct EnumPayload;
 /// fn two_modes() {}
 /// ```
 pub struct FormalTwoModes;
+
+/// ```compile_fail,E0277
+/// use koel::prelude::*;
+///
+/// struct Button(Signal<1>);
+///
+/// impl koel::Port for Button {
+///     fn input(name: &str) -> Self {
+///         Button(koel::input(name))
+///     }
+/// }
+///
+/// fn main() {}
+/// ```
+pub struct PortByHand;

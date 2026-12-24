@@ -2,7 +2,7 @@
 
 use crate::signal::{Signal, output};
 
-/// A group of ports. Implement with `#[derive(Interface)]`.
+/// A group of ports. Implement only with `#[derive(Interface)]`.
 ///
 /// Unlike a [`Bundle`](crate::Bundle), the fields are separate wires, not one
 /// value: each may sit in its own domain, and `reg` and `mux` do not accept it.
@@ -13,7 +13,7 @@ use crate::signal::{Signal, output};
     message = "`{Self}` cannot be a module output",
     note = "return a `Signal`, a tuple of them, or a struct with `#[derive(Interface)]`"
 )]
-pub trait Interface {
+pub trait Interface: crate::pins::Shaped {
     /// Drive one output port per signal. `prefix` is the port name the
     /// caller gave, or `None` for a bare module return.
     #[doc(hidden)]
