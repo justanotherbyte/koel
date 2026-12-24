@@ -25,7 +25,7 @@ mod verilator;
 pub use icarus::Icarus;
 pub use verilator::Verilator;
 
-use crate::hdl::verilog::identifier;
+use crate::hdl::identifier::identifier;
 use crate::ir::Op;
 use crate::{Bits, Circuit, IntoBits};
 use std::collections::HashMap;

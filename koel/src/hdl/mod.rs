@@ -13,11 +13,11 @@
 //! ```
 
 use crate::Circuit;
-use std::collections::HashMap;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
+pub(crate) mod identifier;
 pub mod system_verilog;
 pub mod verilog;
 
@@ -57,21 +57,17 @@ pub trait HDLTransformer {
     /// can leave the output incomplete.
     fn write(&self, circuits: &[Circuit], out: Output) -> io::Result<()> {
         let mut modules: Vec<(&str, String)> = Vec::new();
-        let mut seen: HashMap<&str, usize> = HashMap::new();
         for c in circuits {
             let source = self.transform(c);
-            match seen.get(c.name.as_str()) {
-                Some(&i) if modules[i].1 == source => {}
+            match modules.iter().find(|(name, _)| *name == c.name) {
+                Some((_, first)) if *first == source => {}
                 Some(_) => {
-                    return Err(io::Error::new(
-                        ErrorKind::InvalidInput,
-                        format!("koel: two different modules are named `{}`", c.name),
-                    ));
+                    return Err(invalid(format!(
+                        "koel: two different modules are named `{}`",
+                        c.name
+                    )));
                 }
-                None => {
-                    seen.insert(&c.name, modules.len());
-                    modules.push((&c.name, source));
-                }
+                None => modules.push((&c.name, source)),
             }
         }
         match out {
@@ -88,10 +84,9 @@ pub trait HDLTransformer {
                             b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'$' | b'.')
                         });
                     if !safe {
-                        return Err(io::Error::new(
-                            ErrorKind::InvalidInput,
-                            format!("koel: module name `{name}` is not a safe file name"),
-                        ));
+                        return Err(invalid(format!(
+                            "koel: module name `{name}` is not a safe file name"
+                        )));
                     }
                 }
 
@@ -110,15 +105,16 @@ pub trait HDLTransformer {
     }
 }
 
+fn invalid(message: String) -> io::Error {
+    io::Error::new(ErrorKind::InvalidInput, message)
+}
+
 fn output_directory(dir: &Path) -> io::Result<PathBuf> {
     let refuse = |reason: &str| {
-        io::Error::new(
-            ErrorKind::InvalidInput,
-            format!(
-                "koel: refusing to clear `{}` because {reason}",
-                dir.display()
-            ),
-        )
+        invalid(format!(
+            "koel: refusing to clear `{}` because {reason}",
+            dir.display()
+        ))
     };
     if dir.file_name().is_none() {
         return Err(refuse("the path has no final directory name"));
