@@ -1,18 +1,18 @@
 ---
 source: koel/tests/examples.rs
-expression: koel::hdl::verilog::emit(&c)
+expression: "koel::hdl::verilog::emit(&c)"
 ---
 module adder (
   input wire [3:0] a,
   input wire [3:0] b,
   output wire [3:0] sum,
-  output wire [0:0] carry
+  output wire carry
 );
   wire [4:0] _t0;
   wire [4:0] _t1;
   wire [4:0] wide;
   wire [3:0] sum_1;
-  wire [0:0] carry_1;
+  wire carry_1;
   assign _t0 = {1'd0, a};
   assign _t1 = {1'd0, b};
   assign wide = _t0 + _t1;

@@ -3,8 +3,8 @@ source: koel/tests/examples.rs
 expression: SystemVerilog.transform(&c)
 ---
 module memory (
-  input logic [0:0] clk,
-  input logic [0:0] we,
+  input logic clk,
+  input logic we,
   input logic [1:0] waddr,
   input logic [7:0] wdata,
   input logic [1:0] raddr,

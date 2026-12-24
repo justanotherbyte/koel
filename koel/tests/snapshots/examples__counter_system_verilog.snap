@@ -3,9 +3,9 @@ source: koel/tests/examples.rs
 expression: sv
 ---
 module counter (
-  input logic [0:0] clk,
-  input logic [0:0] rst,
-  input logic [0:0] en,
+  input logic clk,
+  input logic rst,
+  input logic en,
   output logic [7:0] out
 );
   logic [7:0] count;

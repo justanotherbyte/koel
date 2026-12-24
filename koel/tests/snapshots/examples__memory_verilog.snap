@@ -1,10 +1,10 @@
 ---
 source: koel/tests/examples.rs
-expression: koel::hdl::verilog::emit(&c)
+expression: "koel::hdl::verilog::emit(&c)"
 ---
 module memory (
-  input wire [0:0] clk,
-  input wire [0:0] we,
+  input wire clk,
+  input wire we,
   input wire [1:0] waddr,
   input wire [7:0] wdata,
   input wire [1:0] raddr,
