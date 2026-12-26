@@ -2,7 +2,7 @@ use crate::ir::{self, Node, NodeId, Op};
 use std::collections::HashSet;
 
 /// An elaborated, checked circuit.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Circuit {
     pub name: String,
     /// The full arena, including nodes removed by dead-code elimination.
@@ -17,7 +17,25 @@ impl Circuit {
     /// Elaborate `f` into a circuit. Signals created inside `f` belong to it.
     /// Panics with a `koel:` message on any elaboration error.
     pub fn build(name: &str, f: impl FnOnce()) -> Circuit {
-        let (name, mut nodes) = ir::elaborate(name, f);
+        let (nodes, _) = ir::elaborate(name, 0, None, f);
+        Self::check(name, nodes)
+    }
+
+    /// Like `build`, but each module called in `f` becomes its own circuit.
+    /// Returns them children first, with `name` last.
+    pub(crate) fn build_split(name: &str, depth: usize, f: impl FnOnce()) -> Vec<Circuit> {
+        let (nodes, mut modules) = ir::elaborate(name, depth, Some(Vec::new()), f);
+        modules.push(Self::check(name, nodes));
+        modules
+    }
+
+    /// Reject combinational loops even in dead nodes. A submodule instance keeps all its
+    /// logic alive, and hides any loop through it from the circuit that holds it.
+    pub(crate) fn check_all_loops(&self) {
+        topo_sort(&self.nodes, &vec![true; self.nodes.len()]);
+    }
+
+    fn check(name: &str, mut nodes: Vec<Node>) -> Circuit {
         check_assigned(&nodes);
         check_widths(&nodes);
         check_property_names(&mut nodes);
@@ -25,7 +43,7 @@ impl Circuit {
         let order = topo_sort(&nodes, &live);
         let names = unique_names(&nodes, &order);
         Circuit {
-            name,
+            name: name.into(),
             nodes,
             order,
             names,

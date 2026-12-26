@@ -1,0 +1,45 @@
+---
+source: koel/tests/modules.rs
+expression: "Verilog.transform(&modules[2])"
+---
+module chain (
+  input wire link_clk,
+  input wire [3:0] link_lane_data,
+  input wire link_lane_valid,
+  output wire [3:0] out_data,
+  output wire out_valid,
+  output wire any
+);
+  wire [3:0] next_data;
+  wire next_valid;
+  wire [3:0] next_data_1;
+  wire next_valid_1;
+  wire any_1;
+  wire [3:0] data;
+  wire valid;
+  assign out_data = data;
+  assign out_valid = valid;
+  assign any = any_1;
+  stage u_stage (
+    .link_clk(link_clk),
+    .link_lane_data(link_lane_data),
+    .link_lane_valid(link_lane_valid),
+    .next_data(next_data),
+    .next_valid(next_valid),
+    .any()
+  );
+  stage u_stage_1 (
+    .link_clk(link_clk),
+    .link_lane_data(next_data),
+    .link_lane_valid(next_valid),
+    .next_data(next_data_1),
+    .next_valid(next_valid_1),
+    .any(any_1)
+  );
+  bare u_bare (
+    .lane_data(next_data_1),
+    .lane_valid(next_valid_1),
+    .data(data),
+    .valid(valid)
+  );
+endmodule

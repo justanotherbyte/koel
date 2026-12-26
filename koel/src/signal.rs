@@ -402,11 +402,17 @@ from_integer!(
 )]
 pub trait Port: crate::pins::Shaped {
     fn input(name: &str) -> Self;
+    /// Push the signal for each input port that `input(name)` declares.
+    #[doc(hidden)]
+    fn connect(&self, name: &str, out: &mut Vec<(String, Raw)>);
 }
 
 impl<const W: usize, D> Port for Signal<W, D> {
     fn input(name: &str) -> Self {
         Self::input_node(name)
+    }
+    fn connect(&self, name: &str, out: &mut Vec<(String, Raw)>) {
+        out.push((name.into(), self.0));
     }
 }
 

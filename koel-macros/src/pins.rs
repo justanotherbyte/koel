@@ -46,6 +46,12 @@ pub fn expand(module: Option<Path>, mut item: ItemStruct) -> syn::Result<TokenSt
                 #vis fn circuit() -> ::koel::Circuit {
                     #module::circuit #turbofish ()
                 }
+
+                /// Elaborate the same module into one circuit per module, children first.
+                #[allow(dead_code)]
+                #vis fn modules() -> ::std::vec::Vec<::koel::Circuit> {
+                    #module::modules #turbofish ()
+                }
             }
 
             const _: () = ::koel::pins::check(

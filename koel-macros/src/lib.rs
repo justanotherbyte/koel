@@ -29,6 +29,7 @@ use syn::{
 /// names (every `return` must agree); anything else is a compile error unless
 /// `#[koel::module(outputs(a, b))]` names the ports. Generic parameters move
 /// to `circuit`: `fn add<const N: usize>` gives `add::circuit::<4>()`.
+/// `modules()` returns one circuit per module instead of inlining module calls.
 /// Every `let x = ...;` holding a `Signal` names that node `x`.
 /// Comparisons involving signals produce a one-bit signal. For example,
 /// `(x >= 3) & (x < 8)` builds a range check. Use explicit methods such
@@ -67,13 +68,13 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
         ));
     }
 
-    let params = f
+    let (params, patterns): (Vec<Ident>, Vec<Pat>) = f
         .sig
         .inputs
         .iter()
         .map(|arg| match arg {
             FnArg::Typed(pt) => match &*pt.pat {
-                Pat::Ident(pi) => Ok(pi.ident.clone()),
+                Pat::Ident(pi) => Ok((pi.ident.clone(), (*pt.pat).clone())),
                 p => Err(Error::new_spanned(
                     p,
                     "koel: module parameters must be plain identifiers",
@@ -81,7 +82,9 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
             },
             FnArg::Receiver(r) => Err(Error::new_spanned(r, "koel: modules cannot take `self`")),
         })
-        .collect::<syn::Result<Vec<_>>>()?;
+        .collect::<syn::Result<Vec<_>>>()?
+        .into_iter()
+        .unzip();
 
     let mut port_tys: Vec<&Type> = Vec::new();
     for arg in &f.sig.inputs {
@@ -147,28 +150,60 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
 
     comparisons::Comparisons.visit_block_mut(&mut f.block);
     NameLets.visit_block_mut(&mut f.block);
-    f.block.stmts.insert(
-        0,
-        parse_quote!(let __koel_scope = ::koel::__private::ModuleScope::enter();),
-    );
+
+    let fname = f.sig.ident.clone();
+    let fname_str = fname.unraw().to_string();
+    let param_names: Vec<String> = params.iter().map(|p| p.unraw().to_string()).collect();
+    let (_, ty_g, _) = f.sig.generics.split_for_impl();
+    let turbofish = ty_g.as_turbofish();
+    let instance_outs = quote!(#(::koel::Interface::from_submodule(#names, &__koel_instance)),*);
+    let instance_outs = match n_out {
+        // A one-element tuple needs its comma.
+        1 if tuple_len.is_some() => quote!((#instance_outs,)),
+        _ => quote!((#instance_outs)),
+    };
+    let mut prologue: Vec<Stmt> = vec![parse_quote! {
+        if ::koel::__private::Submodule::is_split() {
+            let mut __koel_inputs = ::std::vec::Vec::new();
+            #(::koel::Port::connect(&#params, #param_names, &mut __koel_inputs);)*
+            let __koel_instance = ::koel::__private::Submodule::new(
+                &#fname::__koel_name #turbofish (),
+                __koel_inputs,
+                #fname::__koel_elaborate #turbofish,
+            );
+            let __koel_outputs = #instance_outs;
+            __koel_instance.forward_outputs();
+            return __koel_outputs;
+        }
+    }];
+    // The code above reads every parameter. Bind each again so rustc still warns
+    // about one the body never uses.
+    for (arg, (p, pattern)) in f.sig.inputs.iter_mut().zip(params.iter().zip(&patterns)) {
+        prologue.push(parse_quote!(let #pattern = #p;));
+        if let FnArg::Typed(pt) = arg {
+            *pt.pat = parse_quote!(#p);
+        }
+    }
+    prologue.push(parse_quote!(let __koel_scope = ::koel::__private::ModuleScope::enter();));
+    f.block.stmts.splice(0..0, prologue);
 
     let vis = &f.vis;
-    let fname = &f.sig.ident;
-    let fname_str = fname.unraw().to_string();
-    let inputs = params.iter().map(|p| {
-        let s = p.unraw().to_string();
-        quote!(let #p = ::koel::Port::input(#s);)
-    });
     let outs: Vec<Ident> = (0..n_out)
         .map(|i| format_ident!("__koel_out_{i}"))
         .collect();
     let (impl_g, ty_g, where_g) = f.sig.generics.split_for_impl();
     let turbofish = ty_g.as_turbofish();
+    let consts = f.sig.generics.const_params().map(|p| &p.ident);
     let bind = match tuple_len {
         None => quote!(let #(#outs)* = #fname #turbofish (#(#params),*);),
         Some(_) => quote!(let (#(#outs,)*) = #fname #turbofish (#(#params),*);),
     };
-    let doc = format!("Elaborate `{fname_str}` into a `koel::Circuit`.");
+    let doc = format!("Elaborate `{fname_str}` into one flat `koel::Circuit`.");
+    let modules_doc = format!(
+        "Elaborate `{fname_str}` into one `koel::Circuit` per module, children first.\n\n\
+         A module's const arguments are part of its name, such as `fifo_8` for `fifo::<8>`. \
+         Use [`circuit`](Self::circuit) for simulation and formal checks."
+    );
 
     Ok(quote! {
         #f
@@ -187,13 +222,34 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
 
             #[doc = #doc]
             pub fn circuit #impl_g () -> ::koel::Circuit #where_g {
-                // shortcut: every generic instance shares the fn name; add the const args to it once submodules exist.
-                ::koel::Circuit::build(#fname_str, || {
-                    ::koel::__private::enter_top();
-                    #(#inputs)*
-                    #bind
-                    #(::koel::Interface::output_ports(#outs, #names);)*
-                })
+                ::koel::Circuit::build(#fname_str, #fname::__koel_elaborate #turbofish)
+            }
+
+            #[doc = #modules_doc]
+            #[allow(dead_code)]
+            pub fn modules #impl_g () -> ::std::vec::Vec<::koel::Circuit> #where_g {
+                ::koel::__private::build_modules(
+                    &#fname::circuit #turbofish (),
+                    &#fname::__koel_name #turbofish (),
+                    #fname::__koel_elaborate #turbofish,
+                )
+            }
+
+            #[doc(hidden)]
+            pub fn __koel_name #impl_g () -> ::std::string::String #where_g {
+                [
+                    ::std::string::ToString::to_string(#fname_str),
+                    #(::std::string::ToString::to_string(&#consts),)*
+                ]
+                .join("_")
+            }
+
+            #[doc(hidden)]
+            pub fn __koel_elaborate #impl_g () #where_g {
+                ::koel::__private::enter_top();
+                #(let #params = ::koel::Port::input(#param_names);)*
+                #bind
+                #(::koel::Interface::output_ports(#outs, #names);)*
             }
         }
     })
@@ -634,19 +690,20 @@ fn derive_interface_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> 
             syn::Member::Unnamed(i) => i.index.to_string(),
         })
         .collect();
-    let outs = members.iter().zip(&fields).map(|(m, f)| {
-        // A tuple field with no prefix gets `out_0`, so the port name is a valid identifier.
-        let prefix = match m {
-            syn::Member::Named(_) => quote!(prefix),
-            syn::Member::Unnamed(_) => {
-                quote!(::core::option::Option::Some(prefix.unwrap_or("out")))
-            }
-        };
-        quote!(::koel::Interface::output_ports(
-            self.#m,
-            ::core::option::Option::Some(&::koel::__private::port_name(#prefix, #f)),
-        );)
-    });
+    let out_names: Vec<_> = members
+        .iter()
+        .zip(&fields)
+        .map(|(m, f)| {
+            // A tuple field with no prefix gets `out_0`, so the port name is a valid identifier.
+            let prefix = match m {
+                syn::Member::Named(_) => quote!(prefix),
+                syn::Member::Unnamed(_) => {
+                    quote!(::core::option::Option::Some(prefix.unwrap_or("out")))
+                }
+            };
+            quote!(::core::option::Option::Some(&::koel::__private::port_name(#prefix, #f)))
+        })
+        .collect();
     let tys: Vec<_> = data.fields.iter().map(|f| &f.ty).collect();
     Ok(quote! {
         impl #impl_g ::koel::__private::Shaped for #name #ty_g #shape_where {
@@ -657,7 +714,16 @@ fn derive_interface_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> 
 
         impl #impl_g ::koel::Interface for #name #ty_g #out_where {
             fn output_ports(self, prefix: ::core::option::Option<&str>) {
-                #(#outs)*
+                #(::koel::Interface::output_ports(self.#members, #out_names);)*
+            }
+
+            fn from_submodule(
+                prefix: ::core::option::Option<&str>,
+                instance: &::koel::__private::Submodule,
+            ) -> Self {
+                Self {
+                    #(#members: <#tys as ::koel::Interface>::from_submodule(#out_names, instance),)*
+                }
             }
         }
 
@@ -668,6 +734,18 @@ fn derive_interface_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> 
                         &::koel::__private::port_name(::core::option::Option::Some(name), #fields),
                     ),)*
                 }
+            }
+
+            fn connect(
+                &self,
+                name: &str,
+                out: &mut ::std::vec::Vec<(::std::string::String, ::koel::ir::Raw)>,
+            ) {
+                #(::koel::Port::connect(
+                    &self.#members,
+                    &::koel::__private::port_name(::core::option::Option::Some(name), #fields),
+                    out,
+                );)*
             }
         }
     })

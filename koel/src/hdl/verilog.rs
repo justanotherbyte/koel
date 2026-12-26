@@ -126,6 +126,18 @@ impl Dialect {
             }
         }
 
+        // Dead-code elimination drops a submodule's unread outputs. List them unconnected,
+        // since Verilator rejects an instance with missing ports.
+        for (i, n) in circuit.nodes.iter().enumerate() {
+            if let Op::InstanceOut(port) = &n.op
+                && circuit.names[i].is_empty()
+                && matches!(&circuit.node(n.inputs[0]).op, Op::Instance { files, .. } if files.is_empty())
+            {
+                let port = format!(".{}()", identifier(port));
+                conns.entry(n.inputs[0]).or_default().push(port);
+            }
+        }
+
         let module = identifier(&circuit.name);
         let mut lines = vec![format!("module {module} (\n{}\n);", ports.join(",\n"))];
         lines.extend(decls);
