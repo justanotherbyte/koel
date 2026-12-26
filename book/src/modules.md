@@ -104,7 +104,7 @@ let c = full_adder::circuit::<Sys>();
 let mut dut = Dut::<Icarus>::open(&c)?;
 ```
 
-Every instance gets the module name `full_adder`. The domain doesn't appear in the Verilog, so `circuit::<Sys>()` and `circuit::<Eth>()` print the same module.
+`circuit()` always names the module `full_adder`. The domain doesn't appear in the Verilog, so `circuit::<Sys>()` and `circuit::<Eth>()` print the same module.
 
 ## Names inside the module
 
@@ -118,7 +118,40 @@ let x = (a ^ b).named("parity_in");
 
 ## Calling a module from another module
 
-Inside elaboration, `adder(a, b)` is a normal function call. It builds the adder's logic into the current circuit. There is no module hierarchy in the output: the Verilog is one flat module.
+Inside elaboration, `adder(a, b)` is a normal function call. What it builds depends on how you elaborate the top module.
+
+`top::circuit()` builds the adder's logic into the current circuit, so the Verilog is one flat module. Use it for simulation and formal checks.
+
+`top::modules()` returns one `Circuit` per `#[koel::module]`, children first. Each call becomes an instance:
+
+```rust
+#[koel::module]
+fn inc(a: Signal<4>) -> Signal<4> {
+    a + 1
+}
+
+#[koel::module]
+fn twice(x: Signal<4>) -> Signal<4> {
+    let y = inc(x);
+    inc(y)
+}
+
+let modules = twice::modules(); // inc, twice
+```
+
+```verilog
+{{#include ../../koel/tests/snapshots/modules__repeated_module_is_defined_once_and_instantiated_twice.snap:5:}}
+```
+
+A module with const generics gets its arguments as a suffix, so `fifo::<8>` is named `fifo_8`. A module that calls `fifo::<8>` but has no const generics of its own keeps its plain name. Functions without `#[koel::module]` stay inline.
+
+A port that a submodule declares with `input()` or `output()` is passed up to the top module. With `modules()`, every module on the way needs that name free, or elaboration panics with `duplicate port name`.
+
+Finish configuring a register inside the module that creates it. With `modules()` a call returns an output port, so `.enable(en)` or `.reset_to(1)` on the result panics.
+
+If a type parameter changes the logic, two versions of a module share one name and `write` returns an error. Use a const parameter for anything that changes the logic.
+
+See [Write one file per module](verilog.md#write-one-file-per-module) to save the result.
 
 ## Without the macro
 

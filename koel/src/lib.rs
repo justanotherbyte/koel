@@ -4,8 +4,9 @@
 //! graph is checked, then printed as Verilog and simulated with Icarus or Verilator.
 //!
 //! `#[koel::module]` on `fn adder` adds an empty `struct adder {}` whose
-//! `adder::circuit()` which elaborates the function into a [`Circuit`]. Calling
-//! `adder(..)` inside another module inlines it.
+//! `adder::circuit()` elaborates the function into a [`Circuit`]. Calling
+//! `adder(..)` inside another module inlines it. `adder::modules()` keeps the hierarchy
+//! instead, with one [`Circuit`] per module.
 //!
 //! ```
 //! use koel::prelude::*;
@@ -54,6 +55,7 @@ mod reg;
 mod select;
 mod signal;
 pub mod sim;
+mod submodule;
 
 pub use bits::{Bits, IntoBits};
 pub use bundle::{Bundle, Operand, Stream, mux};
@@ -158,6 +160,17 @@ pub mod __private {
     }
 
     pub use crate::ir::ModuleScope;
+    pub use crate::submodule::Submodule;
+
+    /// `modules()` of a `#[koel::module]`, given its `circuit()`.
+    pub fn build_modules(
+        flat: &crate::Circuit,
+        name: &str,
+        elaborate: fn(),
+    ) -> Vec<crate::Circuit> {
+        flat.check_all_loops();
+        crate::Circuit::build_split(name, 0, elaborate)
+    }
 
     /// Called by a module's `circuit()`: the module body it runs next is the top.
     pub fn enter_top() {

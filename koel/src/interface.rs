@@ -1,6 +1,7 @@
 //! Interfaces: structs of signals that a module exposes as separate ports.
 
 use crate::signal::{Signal, output};
+use crate::submodule::Submodule;
 
 /// A group of ports. Implement only with `#[derive(Interface)]`.
 ///
@@ -18,11 +19,17 @@ pub trait Interface: crate::pins::Shaped {
     /// caller gave, or `None` for a bare module return.
     #[doc(hidden)]
     fn output_ports(self, prefix: Option<&str>);
+    /// Read back the ports `output_ports` drives, from an instance of the module.
+    #[doc(hidden)]
+    fn from_submodule(prefix: Option<&str>, instance: &Submodule) -> Self;
 }
 
 impl<const W: usize, D> Interface for Signal<W, D> {
     fn output_ports(self, prefix: Option<&str>) {
         output(prefix.unwrap_or("out"), self);
+    }
+    fn from_submodule(prefix: Option<&str>, instance: &Submodule) -> Self {
+        Signal::from_raw(instance.output(prefix, W))
     }
 }
 

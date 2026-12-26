@@ -20,16 +20,18 @@ fn main() -> std::io::Result<()> {
 
 ## Write one file per module
 
-`Output::Directory` writes one `<name>.v` or `<name>.sv` per module and a `filelist.f` of relative paths.
-
-Use a dedicated directory for `Output::Directory`. Koel deletes **all files and subdirectories** there before writing the new design. It refuses to clear a symlink, the working directory, or any of its ancestors.
+`Output::Directory` writes one `<name>.v` or `<name>.sv` per circuit and a `filelist.f` of relative paths. Pass `modules()` to get a file for each `#[koel::module]` in the design:
 
 ```rust
 use koel::hdl::{HDLTransformer, Output, SystemVerilog};
 
-SystemVerilog.write(&[adder, top], Output::Directory("rtl".as_ref()))?;
-// rtl/adder.sv, rtl/top.sv, rtl/filelist.f
+SystemVerilog.write(&twice::modules(), Output::Directory("rtl".as_ref()))?;
+// rtl/inc.sv, rtl/twice.sv, rtl/filelist.f
 ```
+
+With `&[twice::circuit()]` instead, `inc` is inlined and only `twice.sv` is written. [Calling a module from another module](modules.md#calling-a-module-from-another-module) explains the difference.
+
+Use a dedicated directory for `Output::Directory`. Koel deletes **all files and subdirectories** there before writing the new design. It refuses to clear a symlink, the working directory, or any of its ancestors.
 
 A module name repeated with the same body is written once. Reusing a name for different definitions returns an `InvalidInput` error. Directory output also rejects unsafe file names.
 

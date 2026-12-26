@@ -1,6 +1,6 @@
 //! Circuit IR: an arena of nodes, built through a thread-local builder stack.
 
-use crate::Bits;
+use crate::{Bits, Circuit};
 use smallvec::SmallVec;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -64,17 +64,18 @@ pub enum Op {
     },
     /// inputs: [memory, address]. Combinational read.
     MemRead,
-    /// An instance of a Verilog module koel doesn't define. inputs: one per
-    /// input port, clocks first. Width 0: it is no value, only `InstanceOut`s are.
+    /// An instance of an extern Verilog module, or of a submodule under `modules()`.
+    /// inputs: one per input port. Width 0: it is no value, only `InstanceOut`s are.
     Instance {
         module: String,
         /// Absolute paths of the module's Verilog, read only by simulators.
+        /// Empty for a submodule.
         files: Vec<PathBuf>,
         /// Macros simulators define while reading `files`.
         defines: Vec<String>,
         /// Port name of each input.
         ports: Vec<String>,
-        /// The first `clocks` inputs are clocks.
+        /// The first `clocks` inputs are clocks. 0 for a submodule, which is never simulated.
         clocks: usize,
     },
     /// inputs: [instance]. The output port of that name.
@@ -131,7 +132,7 @@ impl Op {
 
 pub type Inputs = SmallVec<[NodeId; 3]>;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Node {
     pub op: Op,
     pub inputs: Inputs,
@@ -273,6 +274,8 @@ pub(crate) struct Builder {
     pub(crate) depth: usize,
     /// Set by a module's `circuit()`: the next module body entered is the top.
     pub(crate) top_pending: bool,
+    /// Submodules built so far, children first. `None` inlines every module call.
+    pub(crate) submodules: Option<Vec<Circuit>>,
 }
 
 impl Builder {
@@ -371,7 +374,13 @@ pub(crate) fn try_with_builder<R>(f: impl FnOnce(&mut Builder) -> R) -> Option<R
 }
 
 /// Push a fresh builder, run `f`, and pop it even if `f` panics.
-pub(crate) fn elaborate(name: &str, f: impl FnOnce()) -> (String, Vec<Node>) {
+/// Returns the nodes and any submodules. Properties made by `f` start at `depth`.
+pub(crate) fn elaborate(
+    name: &str,
+    depth: usize,
+    submodules: Option<Vec<Circuit>>,
+    f: impl FnOnce(),
+) -> (Vec<Node>, Vec<Circuit>) {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     struct Pop;
     impl Drop for Pop {
@@ -386,14 +395,18 @@ pub(crate) fn elaborate(name: &str, f: impl FnOnce()) -> (String, Vec<Node>) {
             name: name.into(),
             nodes: Vec::new(),
             dedup: HashMap::new(),
-            depth: 0,
+            depth,
             top_pending: false,
+            submodules,
         })
     });
     let _pop = Pop;
     f();
     BUILDERS.with_borrow_mut(|s| {
         let b = s.last_mut().expect("koel: builder stack corrupted");
-        (b.name.clone(), std::mem::take(&mut b.nodes))
+        (
+            std::mem::take(&mut b.nodes),
+            b.submodules.take().unwrap_or_default(),
+        )
     })
 }

@@ -52,6 +52,7 @@ fn circuit_uses_the_checked_generics() {
         verilog::emit(&Board::circuit()),
         verilog::emit(&blink::circuit::<4>())
     );
+    assert_eq!(Board::modules(), blink::modules::<4>());
 }
 
 mod names {

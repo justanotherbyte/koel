@@ -31,6 +31,9 @@ impl<D: Domain> Port for Clock<D> {
     fn input(name: &str) -> Self {
         Self::input_node(name)
     }
+    fn connect(&self, name: &str, out: &mut Vec<(String, Raw)>) {
+        out.push((name.into(), self.0));
+    }
 }
 
 /// Clock and optional reset shared by a group of registers in domain `D`.
