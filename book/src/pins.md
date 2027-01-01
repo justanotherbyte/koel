@@ -64,6 +64,8 @@ koel: the module has no port `leds`
 koel: pin `H5` is used twice
 ```
 
+The build can't see a port that the module body declares with `input()` or `output()`. `Board::circuit()` and `Board::modules()` panic if there is one. Make it a parameter or a return value.
+
 Passing a map of Quartus pins to `koel_vivado::emit` is a type error.
 
 Koel doesn't know your FPGA. The vendor tool reports a pin that the package lacks, or a standard that the pin doesn't support.

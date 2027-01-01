@@ -153,3 +153,33 @@ struct PadBoard {
 fn inout_port_takes_a_pin() {
     assert!(koel_vivado::emit::<PadBoard>().contains("PACKAGE_PIN C4"));
 }
+
+#[koel::module]
+fn gate(a: Signal<1>) -> Signal<1> {
+    let en: Signal<1> = input("en");
+    a & en
+}
+
+/// The port that `gate` declares in its body becomes a port of this module too.
+#[koel::module]
+fn outer(a: Signal<1>) -> Signal<1> {
+    gate(a)
+}
+
+#[koel::pins(outer)]
+struct OuterBoard {
+    a: Io<"D9">,
+    out: Io<"H5">,
+}
+
+#[test]
+#[should_panic(expected = "koel: port `en` has no pin because the body of `outer`")]
+fn circuit_rejects_a_port_declared_in_the_body() {
+    OuterBoard::circuit();
+}
+
+#[test]
+#[should_panic(expected = "koel: port `en` has no pin because the body of `outer`")]
+fn modules_rejects_a_port_declared_in_the_body() {
+    OuterBoard::modules();
+}

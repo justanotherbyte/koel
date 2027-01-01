@@ -44,13 +44,20 @@ pub fn expand(module: Option<Path>, mut item: ItemStruct) -> syn::Result<TokenSt
                 /// Elaborate the module this pin map was checked against.
                 #[allow(dead_code)]
                 #vis fn circuit() -> ::koel::Circuit {
-                    #module::circuit #turbofish ()
+                    let circuit = #module::circuit #turbofish ();
+                    ::koel::pins::check_circuit::<Self>(&circuit);
+                    circuit
                 }
 
                 /// Elaborate the same module into one circuit per module, children first.
                 #[allow(dead_code)]
                 #vis fn modules() -> ::std::vec::Vec<::koel::Circuit> {
-                    #module::modules #turbofish ()
+                    let modules = #module::modules #turbofish ();
+                    // The top module is last.
+                    if let ::std::option::Option::Some(top) = modules.last() {
+                        ::koel::pins::check_circuit::<Self>(top);
+                    }
+                    modules
                 }
             }
 
