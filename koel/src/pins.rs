@@ -7,7 +7,8 @@
 
 use std::fmt;
 
-use crate::Signal;
+use crate::ir::Op;
+use crate::{Circuit, Signal};
 
 /// The ports a type expands to.
 #[derive(Clone, Copy)]
@@ -162,6 +163,24 @@ pub fn pads<P: PinMap>() -> Vec<(String, Pad)> {
     let mut out = Vec::new();
     collect(P::PADS, "", &mut out);
     out
+}
+
+/// Panics if the module body declared a port, such as with `input()`. [`check`] can't see
+/// those, so the constraints would leave them out.
+#[doc(hidden)]
+pub fn check_circuit<P: PinMap>(circuit: &Circuit) {
+    let pads = pads::<P>();
+    for node in &circuit.nodes {
+        if let Op::Input(port) | Op::Inout(port) | Op::Output(port) = &node.op {
+            assert!(
+                pads.iter()
+                    .any(|(bit, _)| bit.split('[').next() == Some(port)),
+                "koel: port `{port}` has no pin because the body of `{}`, or of a module it \
+                 calls, declares it. Make it a parameter or a return value",
+                circuit.name
+            );
+        }
+    }
 }
 
 type Ports<'a> = &'a [(&'static str, Shape)];
