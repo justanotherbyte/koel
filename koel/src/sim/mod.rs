@@ -26,7 +26,7 @@ pub use icarus::Icarus;
 pub use verilator::Verilator;
 
 use crate::hdl::identifier::identifier;
-use crate::ir::Op;
+use crate::ir::{Op, Value};
 use crate::{Bits, Circuit, IntoBits};
 use std::collections::HashMap;
 use std::fmt;
@@ -93,7 +93,7 @@ impl Index {
         let mut ids = HashMap::new();
         for &id in &circuit.order {
             let n = circuit.node(id);
-            if matches!(n.op, Op::Mem { .. } | Op::Instance { .. }) || n.op.property().is_some() {
+            if n.facts().value != Value::Signal {
                 continue;
             }
             let name = circuit.names[id.0].clone();
@@ -110,17 +110,10 @@ impl Index {
         let mut clocks: Vec<u32> = circuit
             .order
             .iter()
-            .flat_map(|&id| {
-                let n = circuit.node(id);
-                match n.op {
-                    Op::Reg { clock, .. }
-                    | Op::Mem {
-                        clock: Some(clock), ..
-                    } => vec![clock],
-                    Op::Instance { clocks, .. } => n.inputs[..clocks].to_vec(),
-                    _ => vec![],
-                }
-            })
+            .map(|&id| circuit.node(id))
+            // The Verilog has no properties, so their clocks drive nothing here.
+            .filter(|n| !matches!(n.op, Op::Property { .. }))
+            .flat_map(|n| n.facts().clocks)
             .filter_map(|clock| ids.get(&clock).copied())
             .filter(|&id| signals[id as usize].input)
             .collect();

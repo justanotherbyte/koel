@@ -35,10 +35,7 @@ impl Trace {
         let resets: Vec<_> = circuit
             .order
             .iter()
-            .filter_map(|&id| match circuit.node(id).op {
-                Op::Reg { reset, .. } => reset,
-                ref op => op.property().and_then(|p| p.2),
-            })
+            .filter_map(|&id| circuit.node(id).facts().reset)
             .filter(|r| matches!(circuit.node(*r).op, Op::Input(_)))
             .map(|r| circuit.names[r.0].clone())
             .collect();

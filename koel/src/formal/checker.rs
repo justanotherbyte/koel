@@ -3,7 +3,7 @@
 use super::btor2::{self, Btor2};
 use super::witness::{self, Trace};
 use crate::Circuit;
-use crate::ir::Op;
+use crate::ir::{Op, PropertyKind};
 use crate::sim::{Error, build_once, cache_dir};
 use std::path::Path;
 
@@ -92,7 +92,11 @@ pub fn cover_names(circuit: &Circuit) -> Vec<String> {
         .order
         .iter()
         .filter_map(|&id| match &circuit.node(id).op {
-            Op::Cover { name, .. } => Some(name.clone()),
+            Op::Property {
+                kind: PropertyKind::Cover,
+                name,
+                ..
+            } => Some(name.clone()),
             _ => None,
         })
         .collect()

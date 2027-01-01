@@ -7,7 +7,7 @@
 
 use crate::Bits;
 use crate::Circuit;
-use crate::ir::{NodeId, Op};
+use crate::ir::{NodeId, Op, PropertyKind};
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::path::Path;
@@ -49,13 +49,10 @@ pub(crate) fn single_clock(circuit: &Circuit) -> Option<NodeId> {
     let mut clocks: Vec<NodeId> = circuit
         .order
         .iter()
-        .filter_map(|&id| match circuit.node(id).op {
-            Op::Reg { clock, .. }
-            | Op::Mem {
-                clock: Some(clock), ..
-            } => Some(clock),
-            ref op => op.property().map(|p| p.1),
-        })
+        .map(|&id| circuit.node(id))
+        // `emit` rejects extern modules by name, which says more than a clock count.
+        .filter(|n| !matches!(n.op, Op::Instance { .. }))
+        .flat_map(|n| n.facts().clocks)
         .collect();
     clocks.sort();
     clocks.dedup();
@@ -169,7 +166,7 @@ impl<'a> Emitter<'a> {
             assert!(
                 c.order
                     .iter()
-                    .any(|&id| matches!(&c.node(id).op, Op::Cover { name: n, .. } if n == name)),
+                    .any(|&id| matches!(&c.node(id).op, Op::Property { kind: PropertyKind::Cover, name: n, .. } if n == name)),
                 "koel: `{}` has no cover point named `{name}`",
                 c.name
             );
@@ -297,7 +294,7 @@ impl<'a> Emitter<'a> {
                     c.name
                 ),
                 Op::InstanceOut(_) => unreachable!("its instance comes first"),
-                Op::Assert { .. } | Op::Assume { .. } | Op::Cover { .. } => {
+                Op::Property { .. } => {
                     self.property(id, cover);
                     continue;
                 }
@@ -369,7 +366,16 @@ impl<'a> Emitter<'a> {
 
     fn property(&mut self, id: NodeId, cover: Option<&str>) {
         let n = self.c.node(id);
-        let (name, _, reset, depth) = n.op.property().unwrap();
+        let Op::Property {
+            kind,
+            name,
+            reset,
+            depth,
+            ..
+        } = &n.op
+        else {
+            unreachable!()
+        };
         let cond = self.id(n.inputs[0]);
         let not_rst = reset.map(|r| {
             let r = self.id(r);
@@ -381,25 +387,25 @@ impl<'a> Emitter<'a> {
                 Some(nr) => e.op("and", 1, &[cond, nr]),
                 None => cond,
             };
-            e.out.bads.push(name.to_string());
+            e.out.bads.push(name.clone());
             e.line(format_args!("bad {b}{}", symbol(name)));
         };
-        match (&n.op, cover) {
-            (Op::Assume { .. }, _) if depth == 0 => {
+        match (kind, cover) {
+            (PropertyKind::Assume, _) if *depth == 0 => {
                 let c = match reset {
                     Some(r) => {
-                        let r = self.id(r);
+                        let r = self.id(*r);
                         self.op("or", 1, &[cond, r])
                     }
                     None => cond,
                 };
                 self.line(format_args!("constraint {c}{}", symbol(name)));
             }
-            (Op::Assert { .. } | Op::Assume { .. }, None) => {
+            (PropertyKind::Assert | PropertyKind::Assume, None) => {
                 let not = self.op("not", 1, &[cond]);
                 bad(self, not);
             }
-            (Op::Cover { name: n, .. }, Some(want)) if n == want => bad(self, cond),
+            (PropertyKind::Cover, Some(want)) if name == want => bad(self, cond),
             _ => {}
         }
     }
