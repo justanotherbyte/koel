@@ -63,7 +63,7 @@ impl Dialect {
             let a = |i: usize| cx.name(n.inputs[i]);
             match &n.op {
                 // Properties are for formal tools only.
-                Op::Assert { .. } | Op::Assume { .. } | Op::Cover { .. } => {}
+                Op::Property { .. } => {}
                 Op::Input(_) => ports.push(format!("  input {}", cx.decl(net, id))),
                 Op::Inout(_) => {
                     // A net in both languages, since the outside drives it too.
@@ -249,9 +249,7 @@ impl Context<'_> {
             | Op::Mem { .. }
             | Op::Instance { .. }
             | Op::InstanceOut(_)
-            | Op::Assert { .. }
-            | Op::Assume { .. }
-            | Op::Cover { .. } => unreachable!("koel: {:?} has no expression", n.op),
+            | Op::Property { .. } => unreachable!("koel: {:?} has no expression", n.op),
         }
     }
 }

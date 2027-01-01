@@ -84,19 +84,16 @@ fn check_widths(nodes: &[Node]) {
 /// repeats its own names, so a nested property whose name is taken gets `_1`, `_2`, ...
 fn check_property_names(nodes: &mut [Node]) {
     let mut used = HashSet::new();
-    for (name, _, _, depth) in nodes.iter().filter_map(|n| n.op.property()) {
-        if depth == 0 {
+    for n in nodes.iter() {
+        if let Op::Property { name, depth: 0, .. } = &n.op {
             assert!(
-                used.insert(name.to_string()),
+                used.insert(name.clone()),
                 "koel: duplicate property name `{name}`"
             );
         }
     }
     for n in nodes.iter_mut() {
-        let (Op::Assert { name, depth, .. }
-        | Op::Assume { name, depth, .. }
-        | Op::Cover { name, depth, .. }) = &mut n.op
-        else {
+        let Op::Property { name, depth, .. } = &mut n.op else {
             continue;
         };
         if *depth == 0 {
@@ -112,17 +109,11 @@ fn check_property_names(nodes: &mut [Node]) {
     }
 }
 
-/// Dead-code elimination: everything reachable from outputs, plus all input
-/// and inout ports, extern instances, whose side effects koel can't see, and properties.
+/// Dead-code elimination: everything reachable from a root.
 fn live_nodes(nodes: &[Node]) -> Vec<bool> {
     let mut live = vec![false; nodes.len()];
     let mut stack: Vec<NodeId> = (0..nodes.len())
-        .filter(|&i| {
-            matches!(
-                nodes[i].op,
-                Op::Output(_) | Op::Input(_) | Op::Inout(_) | Op::Instance { .. }
-            ) || nodes[i].op.property().is_some()
-        })
+        .filter(|&i| nodes[i].facts().root)
         .map(NodeId)
         .collect();
     while let Some(id) = stack.pop() {
@@ -142,11 +133,9 @@ fn topo_sort(nodes: &[Node], live: &[bool]) -> Vec<NodeId> {
         Open,
         Done,
     }
-    // shortcut: an extern instance counts as registered, so a combinational path through
-    // it goes unchecked here; add a per-module `comb` flag if a user needs that check.
-    let comb_inputs = |id: NodeId| match nodes[id.0].op {
-        Op::Reg { .. } | Op::Mem { .. } | Op::Instance { .. } => &[][..],
-        _ => &nodes[id.0].inputs[..],
+    let comb_inputs = |id: NodeId| match nodes[id.0].facts().registered {
+        true => &[][..],
+        false => &nodes[id.0].inputs[..],
     };
     let mut state = vec![State::New; nodes.len()];
     let mut order = Vec::new();
@@ -202,7 +191,7 @@ fn unique_names(nodes: &[Node], order: &[NodeId]) -> Vec<String> {
     }
     let mut t = 0;
     for &id in order {
-        if !names[id.0].is_empty() || nodes[id.0].op.property().is_some() {
+        if !names[id.0].is_empty() || matches!(nodes[id.0].op, Op::Property { .. }) {
             continue;
         }
         let name = match &nodes[id.0].name {

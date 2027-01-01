@@ -30,7 +30,7 @@ pub use temporal::{changed, fell, implies, past, past_valid, rose, stable};
 pub use witness::Trace;
 
 use crate::domain::Domain;
-use crate::ir::{Op, Raw, with_builder};
+use crate::ir::{Op, PropertyKind, Raw, with_builder};
 use crate::reg::RegSpec;
 use crate::signal::Signal;
 use std::marker::PhantomData;
@@ -73,57 +73,29 @@ pub fn props<D: Domain>(spec: &RegSpec<D>) -> Props<D> {
 impl<D: Domain> Props<D> {
     /// `cond` holds on every cycle out of reset.
     pub fn assert(&self, name: &str, cond: Signal<1, D>) {
-        self.push(
-            cond,
-            |name, clock, reset, depth| Op::Assert {
-                name,
-                clock,
-                reset,
-                depth,
-            },
-            name,
-        )
+        self.push(PropertyKind::Assert, name, cond)
     }
 
     /// Only consider runs where `cond` holds on every cycle out of reset. Inside a
     /// module called from another one, this is checked as an assertion instead.
     pub fn assume(&self, name: &str, cond: Signal<1, D>) {
-        self.push(
-            cond,
-            |name, clock, reset, depth| Op::Assume {
-                name,
-                clock,
-                reset,
-                depth,
-            },
-            name,
-        )
+        self.push(PropertyKind::Assume, name, cond)
     }
 
     /// Some run reaches a cycle out of reset where `cond` holds.
     pub fn cover(&self, name: &str, cond: Signal<1, D>) {
-        self.push(
-            cond,
-            |name, clock, reset, depth| Op::Cover {
-                name,
-                clock,
-                reset,
-                depth,
-            },
-            name,
-        )
+        self.push(PropertyKind::Cover, name, cond)
     }
 
-    fn push(
-        &self,
-        cond: Signal<1, D>,
-        op: impl FnOnce(String, crate::ir::NodeId, Option<crate::ir::NodeId>, usize) -> Op,
-        name: &str,
-    ) {
+    fn push(&self, kind: PropertyKind, name: &str, cond: Signal<1, D>) {
         with_builder(|b| {
-            let clock = b.own(self.clock);
-            let reset = self.reset.map(|r| b.own(r));
-            let op = op(name.into(), clock, reset, b.depth);
+            let op = Op::Property {
+                kind,
+                name: name.into(),
+                clock: b.own(self.clock),
+                reset: self.reset.map(|r| b.own(r)),
+                depth: b.depth,
+            };
             b.push(op, &[cond.0], 0);
         });
     }
@@ -132,14 +104,16 @@ impl<D: Domain> Props<D> {
 #[cfg(test)]
 mod tests {
     use super::props;
-    use crate::ir::Op;
+    use crate::ir::{Op, PropertyKind};
     use crate::prelude::*;
 
     fn properties(c: &Circuit) -> Vec<(String, usize)> {
         c.order
             .iter()
-            .filter_map(|&id| c.node(id).op.property())
-            .map(|(name, _, _, depth)| (name.to_string(), depth))
+            .filter_map(|&id| match &c.node(id).op {
+                Op::Property { name, depth, .. } => Some((name.clone(), *depth)),
+                _ => None,
+            })
             .collect()
     }
 
@@ -166,6 +140,39 @@ mod tests {
         });
         let names: Vec<_> = properties(&c).into_iter().map(|(n, _)| n).collect();
         assert_eq!(names, ["x", "y", "z"]);
+    }
+
+    /// `step` drives the clocks in the Verilog, so extern clocks count and property clocks don't.
+    #[test]
+    fn simulator_clocks_leave_out_properties() {
+        let c = Circuit::build("t", || {
+            let [reg_clk, ext_clk, prop_clk]: [Clock; 3] =
+                ["reg_clk", "ext_clk", "prop_clk"].map(input);
+            let d: Signal<1> = input("d");
+            output("q", reg(&RegSpec::new(reg_clk), d));
+            let ins = [("clk", crate::__private::raw(ext_clk)), ("d", d.0)];
+            crate::__private::instance("m", &[], &[], 1, &ins, &[]);
+            props(&RegSpec::new(prop_clk)).assert("p", d);
+        });
+        let index = crate::sim::Index::new(&c);
+        let names = index
+            .clocks
+            .iter()
+            .map(|&i| &index.signals[i as usize].name);
+        let mut names: Vec<_> = names.collect();
+        names.sort();
+        assert_eq!(names, ["ext_clk", "reg_clk"]);
+    }
+
+    #[test]
+    #[should_panic(expected = "one clock, `t` has 2")]
+    fn formal_clocks_include_properties() {
+        let c = Circuit::build("t", || {
+            let d: Signal<1> = input("d");
+            output("q", reg(&RegSpec::new(input("reg_clk")), d));
+            props(&RegSpec::new(input("prop_clk"))).assert("p", d);
+        });
+        super::btor2::emit(&c);
     }
 
     #[test]
@@ -223,10 +230,12 @@ mod tests {
         let mut got = properties(&c);
         got.sort_by_key(|p| p.1);
         assert_eq!(got, expect(1));
-        assert!(
-            c.order
-                .iter()
-                .any(|&id| matches!(c.node(id).op, Op::Assume { .. }))
-        );
+        assert!(c.order.iter().any(|&id| matches!(
+            c.node(id).op,
+            Op::Property {
+                kind: PropertyKind::Assume,
+                ..
+            }
+        )));
     }
 }

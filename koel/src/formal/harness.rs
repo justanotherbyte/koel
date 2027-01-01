@@ -2,7 +2,7 @@
 
 use super::checker::{Checker, Mode, Verdict, check, cover_names};
 use super::witness::Trace;
-use crate::ir::Op;
+use crate::ir::{Op, PropertyKind};
 use crate::{Circuit, Clock, Icarus, RegSpec, Reset, Signal, input, reg_fb};
 use std::marker::PhantomData;
 use std::path::PathBuf;
@@ -121,7 +121,7 @@ fn replay(circuit: &Circuit, property: &str, trace: &Trace, vcd: &std::path::Pat
         .order
         .iter()
         .map(|&id| circuit.node(id))
-        .find(|n| matches!(&n.op, Op::Assert { name, .. } | Op::Assume { name, .. } if name == property))
+        .find(|n| matches!(&n.op, Op::Property { kind: PropertyKind::Assert | PropertyKind::Assume, name, .. } if name == property))
         .map(|n| n.inputs[0])
         .expect("koel: failing property not in circuit");
     let got = dut.get(&circuit.names[cond.0]);
@@ -149,8 +149,9 @@ fn replay(circuit: &Circuit, property: &str, trace: &Trace, vcd: &std::path::Pat
 
 /// Some register's reset is logic, not an input pin replay can raise.
 fn derived_reset(circuit: &Circuit) -> bool {
-    circuit.order.iter().any(|&id| match circuit.node(id).op {
-        Op::Reg { reset: Some(r), .. } => !matches!(circuit.node(r).op, Op::Input(_)),
-        _ => false,
+    circuit.order.iter().any(|&id| {
+        let f = circuit.node(id).facts();
+        let derived = |r| !matches!(circuit.node(r).op, Op::Input(_));
+        f.registered && f.reset.is_some_and(derived)
     })
 }

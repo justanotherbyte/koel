@@ -1,7 +1,7 @@
 //! Circuit IR: an arena of nodes, built through a thread-local builder stack.
 
 use crate::{Bits, Circuit};
-use smallvec::SmallVec;
+use smallvec::{SmallVec, smallvec};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -83,53 +83,48 @@ pub enum Op {
     /// inputs: [instance]. The output port of that name.
     InstanceOut(String),
     Output(String),
-    /// Formal properties. inputs: `[cond]`, one bit. Width 0: no value, only a check.
-    /// `depth` is the module nesting depth at creation, 0 for the top.
-    Assert {
+    /// A formal property. inputs: `[cond]`, one bit. Width 0: no value, only a check.
+    Property {
+        kind: PropertyKind,
         name: String,
         clock: NodeId,
         reset: Option<NodeId>,
-        depth: usize,
-    },
-    Assume {
-        name: String,
-        clock: NodeId,
-        reset: Option<NodeId>,
-        depth: usize,
-    },
-    Cover {
-        name: String,
-        clock: NodeId,
-        reset: Option<NodeId>,
+        /// The module nesting depth at creation, 0 for the top.
         depth: usize,
     },
 }
 
-impl Op {
-    /// `(name, clock, reset, depth)` of an `Assert`, `Assume` or `Cover`.
-    pub fn property(&self) -> Option<(&str, NodeId, Option<NodeId>, usize)> {
-        match self {
-            Op::Assert {
-                name,
-                clock,
-                reset,
-                depth,
-            }
-            | Op::Assume {
-                name,
-                clock,
-                reset,
-                depth,
-            }
-            | Op::Cover {
-                name,
-                clock,
-                reset,
-                depth,
-            } => Some((name, *clock, *reset, *depth)),
-            _ => None,
-        }
-    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PropertyKind {
+    Assert,
+    Assume,
+    Cover,
+}
+
+/// What a node gives the nodes that read it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Value {
+    Signal,
+    Memory,
+    /// Nothing, so its width is 0.
+    None,
+}
+
+/// How koel treats a node, apart from the logic it computes.
+#[derive(Clone, Debug)]
+pub(crate) struct Facts {
+    pub value: Value,
+    /// Two identical nodes are the same node.
+    pub pure: bool,
+    /// Kept even when no output depends on it.
+    pub root: bool,
+    /// Its inputs are sampled on a clock edge, so a loop through it is fine.
+    pub registered: bool,
+    /// Created without inputs, which must be connected later.
+    pub connected_later: bool,
+    pub clocks: SmallVec<[NodeId; 1]>,
+    pub reset: Option<NodeId>,
+    pub enable: Option<NodeId>,
 }
 
 pub type Inputs = SmallVec<[NodeId; 3]>;
@@ -143,33 +138,103 @@ pub struct Node {
 }
 
 impl Node {
-    /// Every node this one reads, including a register's clock/reset/enable.
-    pub fn deps(&self) -> impl Iterator<Item = NodeId> + '_ {
-        let extra = match &self.op {
+    /// The one place that classifies node kinds. A new [`Op`] must answer here.
+    pub(crate) fn facts(&self) -> Facts {
+        let logic = Facts {
+            value: Value::Signal,
+            pure: true,
+            root: false,
+            registered: false,
+            connected_later: false,
+            clocks: SmallVec::new(),
+            reset: None,
+            enable: None,
+        };
+        match &self.op {
+            Op::Const(_)
+            | Op::Add
+            | Op::Sub
+            | Op::And
+            | Op::Or
+            | Op::Xor
+            | Op::Shl(_)
+            | Op::Shr(_)
+            | Op::Not
+            | Op::Eq
+            | Op::Lt
+            | Op::Mux
+            | Op::Concat
+            | Op::Select { .. }
+            | Op::BitSelect
+            | Op::Zext
+            | Op::Sext
+            | Op::MemRead
+            | Op::InstanceOut(_) => logic,
+            Op::Input(_) | Op::Inout(_) | Op::Output(_) => Facts {
+                pure: false,
+                root: true,
+                ..logic
+            },
+            Op::Wire => Facts {
+                pure: false,
+                connected_later: true,
+                ..logic
+            },
             Op::Reg {
                 clock,
                 reset,
                 enable,
                 ..
-            } => [Some(*clock), *reset, *enable],
-            Op::Mem { clock, .. } => [*clock, None, None],
-            op => match op.property() {
-                Some((_, clock, reset, _)) => [Some(clock), reset, None],
-                None => [None; 3],
+            } => Facts {
+                pure: false,
+                registered: true,
+                connected_later: true,
+                clocks: smallvec![*clock],
+                reset: *reset,
+                enable: *enable,
+                ..logic
             },
-        };
-        self.inputs
-            .iter()
-            .copied()
-            .chain(extra.into_iter().flatten())
+            // A ROM has no clock and never gets inputs.
+            Op::Mem { clock, .. } => Facts {
+                value: Value::Memory,
+                pure: false,
+                registered: true,
+                connected_later: clock.is_some(),
+                clocks: clock.iter().copied().collect(),
+                ..logic
+            },
+            // koel can't see an extern module's side effects, so it stays.
+            // shortcut: an extern instance counts as registered, so a combinational path
+            // through it goes unchecked; add a per-module `comb` flag if a user needs that check.
+            Op::Instance { clocks, .. } => Facts {
+                value: Value::None,
+                pure: false,
+                root: true,
+                registered: true,
+                clocks: self.inputs.iter().take(*clocks).copied().collect(),
+                ..logic
+            },
+            Op::Property { clock, reset, .. } => Facts {
+                value: Value::None,
+                pure: false,
+                root: true,
+                clocks: smallvec![*clock],
+                reset: *reset,
+                ..logic
+            },
+        }
+    }
+
+    /// Every node this one reads, including its clocks, reset and enable.
+    pub fn deps(&self) -> impl Iterator<Item = NodeId> + '_ {
+        let f = self.facts();
+        let inputs = self.inputs.iter().copied();
+        inputs.chain(f.clocks).chain(f.reset).chain(f.enable)
     }
 
     /// Storage and wires start with no inputs until connected. ROMs never get any.
     pub fn is_pending(&self) -> bool {
-        matches!(
-            self.op,
-            Op::Reg { .. } | Op::Mem { clock: Some(_), .. } | Op::Wire
-        ) && self.inputs.is_empty()
+        self.inputs.is_empty() && self.facts().connected_later
     }
 
     pub(crate) fn describe(&self, id: NodeId) -> String {
@@ -191,7 +256,7 @@ pub(crate) fn mask(width: usize) -> u64 {
 /// Width rules for one node. Pending nodes skip input checks.
 pub(crate) fn check_node(id: NodeId, node: &Node, nodes: &[Node]) -> Result<(), String> {
     let w = node.width;
-    if w == 0 && !matches!(node.op, Op::Instance { .. }) && node.op.property().is_none() {
+    if w == 0 && node.facts().value != Value::None {
         return Err(format!("{} has width 0", node.describe(id)));
     }
     let iw: SmallVec<[usize; 3]> = node.inputs.iter().map(|i| nodes[i.0].width).collect();
@@ -245,9 +310,7 @@ pub(crate) fn check_node(id: NodeId, node: &Node, nodes: &[Node]) -> Result<(), 
             iw.len() == 1 && matches!(nodes[node.inputs[0].0].op, Op::Instance { .. })
         }
         Op::Wire | Op::Output(_) => iw.is_empty() || iw[..] == [w],
-        Op::Assert { clock, reset, .. }
-        | Op::Assume { clock, reset, .. }
-        | Op::Cover { clock, reset, .. } => {
+        Op::Property { clock, reset, .. } => {
             w == 0 && iw[..] == [1] && width1(&Some(*clock)) && width1(reset)
         }
     };
@@ -312,17 +375,7 @@ impl Builder {
         if let Err(e) = check_node(id, &node, &self.nodes) {
             panic!("koel: {e}");
         }
-        let pure = !matches!(
-            node.op,
-            Op::Input(_)
-                | Op::Inout(_)
-                | Op::Output(_)
-                | Op::Reg { .. }
-                | Op::Mem { .. }
-                | Op::Wire
-                | Op::Instance { .. }
-        ) && node.op.property().is_none();
-        if pure {
+        if node.facts().pure {
             let key = (node.op.clone(), node.inputs.clone(), width);
             if let Some(&old) = self.dedup.get(&key) {
                 return self.raw(old);
