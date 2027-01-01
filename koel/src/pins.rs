@@ -21,10 +21,12 @@ pub enum Shape {
 /// Keeps the port types closed: only koel and `derive(Interface)` implement it.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a koel port type",
-    note = "use `Clock`, `Reset`, `Signal`, or a `#[derive(Interface)]` struct of them"
+    note = "use `Clock`, `Reset`, `Signal`, `Inout`, or a `#[derive(Interface)]` struct of them"
 )]
 pub trait Shaped {
     const SHAPE: Shape;
+    /// Whether any port in it is an `Inout`.
+    const HAS_INOUT: bool = false;
 }
 
 impl<const W: usize, D, K> Shaped for Signal<W, D, K> {

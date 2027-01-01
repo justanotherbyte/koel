@@ -29,7 +29,7 @@ pub struct Btor2 {
 /// assume made inside a nested module is checked as an assert. Covers are left out.
 ///
 /// # Panics
-/// Panics if the circuit has more than one clock, an extern module, or a ROM
+/// Panics if the circuit has more than one clock, an extern module, an inout port, or a ROM
 /// file that can't be read.
 pub fn emit(circuit: &Circuit) -> Btor2 {
     Emitter::new(circuit).run(None)
@@ -187,6 +187,10 @@ impl<'a> Emitter<'a> {
                     self.out.inputs.push((name.clone(), w));
                     self.line(format_args!("input {s}{}", symbol(name)))
                 }
+                Op::Inout(port) => panic!(
+                    "koel: formal checks can't model inout port `{port}` in `{}`",
+                    c.name
+                ),
                 Op::Output(_) => continue,
                 Op::Const(v) => self.constant(w, v),
                 Op::Add | Op::Sub | Op::And | Op::Or | Op::Xor => {

@@ -36,7 +36,8 @@ let mut dut = Dut::<Verilator>::open(&c)?;
 
 | Method | Does |
 |---|---|
-| `dut.set("en", 1)` | Drives an input with a `u64`, `Bits` or a Koel enum variant. Panics if the value needs more bits than the port has. |
+| `dut.set("en", 1)` | Drives an input or inout with a `u64`, `Bits` or a Koel enum variant. Panics if the value needs more bits than the port has. |
+| `dut.release("sda")` | Stops driving an inout. |
 | `dut.eval()` | Settles combinational logic after `set`. |
 | `dut.tick("clk")` | One rising edge on `clk`: drive it low, settle, drive it high, settle. |
 | `dut.step()` | `tick` on the circuit's only clock. Requires exactly one clock. |
@@ -45,6 +46,25 @@ let mut dut = Dut::<Verilator>::open(&c)?;
 `get` reads ports, named nodes and `_tN` temporaries. A name that does not exist panics with `koel: no signal named ...`.
 
 `Logic` is `Known(Bits)` or `Unknown(text)`, where `text` is the simulator's own spelling of a value with X or Z bits, such as Icarus's `xx`. A known value has the signal's width. `Logic` compares equal to a `u64` or `Bits` only when known, so `assert_eq!(dut.get("out"), 5)` works on both backends. `.unwrap()` returns the `Bits`, and `.to_u64()` returns a `u64`. Both panic on X or Z, and `to_u64` also panics on a value over 64 bits.
+
+## Inout ports
+
+Every inout starts released. `set` drives it until you call `release`:
+
+```rust
+dut.set("dq", 0x12);    // the test drives the bus
+dut.eval();
+assert_eq!(dut.get("out"), 0x12);
+
+dut.release("dq");      // the circuit drives it
+dut.set("we", 1);
+dut.eval();
+assert_eq!(dut.get("dq"), 0x35);
+```
+
+A pin that nobody drives reads Z on Icarus and 0 on Verilator. If the test and the circuit drive different values, Icarus reads X and Verilator reads the OR of the two.
+
+Koel has no pull-up for tests. For an open-drain pin, `set` it to 1 while the circuit releases it, and `release` it before the circuit pulls low.
 
 ## Combinational circuits
 
@@ -91,4 +111,4 @@ KOEL_VCD=1 cargo test counter_on_icarus
 # koel/sim_build/sim/counter_on_icarus/dump.vcd
 ```
 
-Each `eval` advances time by 1ns, so one `step` is a 2ns clock period. The file is complete once the `Dut` is dropped. Icarus puts the signals under `koel_tb.dut`, and Verilator puts them under `TOP.<module>`.
+Each `eval` advances time by 1ns, so one `step` is a 2ns clock period. The file is complete once the `Dut` is dropped. Icarus puts the signals under `koel_tb.dut`, and Verilator puts them under `TOP.<module>`, or `TOP.koel_top.<module>` if the circuit has an inout.

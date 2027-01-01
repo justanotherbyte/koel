@@ -95,4 +95,4 @@ In a real integration, connect the actual reader and writer instead. Leave the F
 
 These assertions check bookkeeping. A FIFO that returned zero on every read could still pass. The [cookbook simulation](examples/fifo.md) checks a sequence of distinct words. A proof of ordering would need a property relating accepted writes to later reads.
 
-The current BTOR2 backend supports a single clock and rejects external Verilog instances. For a design with [imported RTL](examples/sram.md), prove the Koel logic separately and simulate the assembled design.
+The current BTOR2 backend supports a single clock and rejects external Verilog instances and [inout ports](modules.md#inout-ports). For a design with [imported RTL](examples/sram.md), prove the Koel logic separately and simulate the assembled design.

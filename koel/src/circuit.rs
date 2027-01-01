@@ -113,14 +113,14 @@ fn check_property_names(nodes: &mut [Node]) {
 }
 
 /// Dead-code elimination: everything reachable from outputs, plus all input
-/// ports, extern instances, whose side effects koel can't see, and properties.
+/// and inout ports, extern instances, whose side effects koel can't see, and properties.
 fn live_nodes(nodes: &[Node]) -> Vec<bool> {
     let mut live = vec![false; nodes.len()];
     let mut stack: Vec<NodeId> = (0..nodes.len())
         .filter(|&i| {
             matches!(
                 nodes[i].op,
-                Op::Output(_) | Op::Input(_) | Op::Instance { .. }
+                Op::Output(_) | Op::Input(_) | Op::Inout(_) | Op::Instance { .. }
             ) || nodes[i].op.property().is_some()
         })
         .map(NodeId)
@@ -195,7 +195,7 @@ fn unique_names(nodes: &[Node], order: &[NodeId]) -> Vec<String> {
     let mut names = vec![String::new(); nodes.len()];
     let mut used = HashSet::new();
     for &id in order {
-        if let Op::Input(p) | Op::Output(p) = &nodes[id.0].op {
+        if let Op::Input(p) | Op::Inout(p) | Op::Output(p) = &nodes[id.0].op {
             assert!(used.insert(p.clone()), "koel: duplicate port name `{p}`");
             names[id.0] = p.clone();
         }
