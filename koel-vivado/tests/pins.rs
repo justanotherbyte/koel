@@ -137,3 +137,19 @@ mod names {
         assert_same_ports::<Split>(Split::circuit());
     }
 }
+
+#[koel::module]
+fn pad(low: Signal<1>, sda: Inout<1, Async>) {
+    sda.drive(low, 0);
+}
+
+#[koel::pins(pad)]
+struct PadBoard {
+    low: Io<"A1">,
+    sda: Pin<"C4", Lvcmos33, PullUp>,
+}
+
+#[test]
+fn inout_port_takes_a_pin() {
+    assert!(koel_vivado::emit::<PadBoard>().contains("PACKAGE_PIN C4"));
+}

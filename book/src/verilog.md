@@ -60,6 +60,6 @@ For the [cookbook counter](examples/counter.md), Verilog output looks like this.
 
 ## What is left out
 
-Koel keeps all input ports, external instances and the logic needed by outputs, instances and formal properties. The property statements themselves are omitted from the RTL.
+Koel keeps all input and inout ports, external instances and the logic needed by outputs, instances and formal properties. The property statements themselves are omitted from the RTL.
 
 Identical nodes are merged when they are built: `a + b` written twice produces one adder.

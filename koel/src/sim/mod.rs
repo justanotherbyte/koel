@@ -43,8 +43,10 @@ pub trait Simulator: Sized {
     /// Build `circuit` (or load it from the cache) and start a simulation.
     /// With `vcd`, an absolute path, dump every signal there; each `eval` is 1ns.
     fn open(circuit: &Circuit, index: &Index, vcd: Option<&Path>) -> Result<Self, Error>;
-    /// Drive input `id`. `value` is already exactly the input's width.
+    /// Drive input or inout `id`. `value` is already exactly the port's width.
     fn set(&mut self, id: u32, value: &Bits);
+    /// Stop driving inout port `id`. Every inout starts released.
+    fn release(&mut self, id: u32);
     /// Read signal `id`. `&mut` because a backend may need a round trip to read.
     /// `Known` values may be narrower than the signal; `Dut` widens them.
     fn get(&mut self, id: u32) -> Logic;
@@ -61,6 +63,7 @@ pub struct SignalInfo {
     pub hdl: String,
     pub width: usize,
     pub input: bool,
+    pub inout: bool,
 }
 
 impl SignalInfo {
@@ -101,6 +104,7 @@ impl Index {
                 name,
                 width: n.width,
                 input: matches!(n.op, Op::Input(_)),
+                inout: matches!(n.op, Op::Inout(_)),
             });
         }
         let mut clocks: Vec<u32> = circuit
@@ -277,15 +281,18 @@ impl<S: Simulator> Dut<S> {
         (id, &self.index.signals[id as usize])
     }
 
-    /// Drive an input port with an integer or [`Bits`]. A narrower value is
-    /// zero-extended to the port width.
+    /// Drive an input or inout port with an integer or [`Bits`]. A narrower value is
+    /// zero-extended to the port width. An inout stays driven until [`release`](Self::release).
     ///
     /// # Panics
     /// Panics if the value needs more bits than the port has.
     #[track_caller]
     pub fn set(&mut self, input: &str, value: impl IntoBits) {
         let (id, s) = self.lookup(input);
-        assert!(s.input, "koel: `{input}` is not an input port");
+        assert!(
+            s.input || s.inout,
+            "koel: `{input}` is not an input or inout port"
+        );
         let width = s.width;
         let bits = value.into_bits();
         assert!(
@@ -294,6 +301,15 @@ impl<S: Simulator> Dut<S> {
             bits.min_width()
         );
         self.sim.set(id, &bits.zext(width));
+    }
+
+    /// Stop driving an inout port, so that only the circuit drives it. Every inout
+    /// starts released. A pin that nobody drives reads Z on Icarus and 0 on Verilator.
+    #[track_caller]
+    pub fn release(&mut self, inout: &str) {
+        let (id, s) = self.lookup(inout);
+        assert!(s.inout, "koel: `{inout}` is not an inout port");
+        self.sim.release(id);
     }
 
     /// Read any live signal by name: ports, named nodes, `_tN`.

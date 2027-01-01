@@ -65,6 +65,14 @@ impl Dialect {
                 // Properties are for formal tools only.
                 Op::Assert { .. } | Op::Assume { .. } | Op::Cover { .. } => {}
                 Op::Input(_) => ports.push(format!("  input {}", cx.decl(net, id))),
+                Op::Inout(_) => {
+                    // A net in both languages, since the outside drives it too.
+                    ports.push(format!("  inout {}", cx.decl("wire", id)));
+                    if !n.inputs.is_empty() {
+                        let (en, value, w) = (a(0), a(1), n.width);
+                        assigns.push(format!("  assign {name} = {en} ? {value} : {w}'bz;"));
+                    }
+                }
                 Op::Output(_) => {
                     ports.push(format!("  output {}", cx.decl(net, id)));
                     assigns.push(format!("  assign {name} = {};", cx.expr(id)));
@@ -236,6 +244,7 @@ impl Context<'_> {
             },
             Op::Wire | Op::Output(_) => a(0).to_string(),
             Op::Input(_)
+            | Op::Inout(_)
             | Op::Reg { .. }
             | Op::Mem { .. }
             | Op::Instance { .. }

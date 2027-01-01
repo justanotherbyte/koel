@@ -25,8 +25,8 @@ impl Submodule {
         with_builder(|b| {
             for n in built.last().iter().flat_map(|c| &c.nodes) {
                 match &n.op {
-                    // The body called `input()`, which declares a port of the top module.
-                    Op::Input(p) if !ports.contains(p) => {
+                    // The body declared a port of the top module, such as with `input()`.
+                    Op::Input(p) | Op::Inout(p) if !ports.contains(p) => {
                         raws.push(b.push(n.op.clone(), &[], n.width));
                         ports.push(p.clone());
                     }

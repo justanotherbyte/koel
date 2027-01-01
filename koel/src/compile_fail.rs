@@ -359,3 +359,30 @@ pub struct FormalTwoModes;
 /// fn main() {}
 /// ```
 pub struct PortByHand;
+
+/// ```compile_fail,E0382
+/// use koel::prelude::*;
+///
+/// #[koel::module]
+/// fn twice(en: Signal<1>, pin: Inout<1>) {
+///     pin.drive(en, 0);
+///     pin.drive(en, 1);
+/// }
+///
+/// fn main() {}
+/// ```
+pub struct InoutDrivenTwice;
+
+/// ```compile_fail,E0080
+/// use koel::prelude::*;
+///
+/// #[koel::module]
+/// fn nothing(a: Signal<1>) {
+///     let _ = a;
+/// }
+///
+/// fn main() {
+///     nothing::circuit();
+/// }
+/// ```
+pub struct ModuleWithoutOutputs;

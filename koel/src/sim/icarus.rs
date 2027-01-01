@@ -1,6 +1,7 @@
 //! Icarus Verilog backend: a generated testbench reads commands from stdin.
 //!
-//! Each line is `<cmd> <id> <hex value>`: `set` drives input `id`, `eval`
+//! Each line is `<cmd> <id> <hex value>`: `set` drives port `id`, `release`
+//! stops driving inout `id`, `eval`
 //! advances time by 1 so continuous assigns settle, and `get` prints signal
 //! `id` with `%h`. Only `get` waits for a reply.
 
@@ -72,6 +73,10 @@ impl Simulator for Icarus {
         self.send("set", id, value);
     }
 
+    fn release(&mut self, id: u32) {
+        self.send("release", id, 0);
+    }
+
     fn get(&mut self, id: u32) -> Logic {
         self.send("get", id, 0);
         let tx = self.tx.as_mut().expect("open until drop");
@@ -133,6 +138,7 @@ fn testbench(index: &Index) -> String {
     let mut regs = String::new();
     let mut ports = Vec::new();
     let mut sets = String::new();
+    let mut releases = String::new();
     let mut gets = String::new();
     let mut val_width = 64;
     for (id, s) in index.signals.iter().enumerate() {
@@ -142,6 +148,15 @@ fn testbench(index: &Index) -> String {
             let _ = writeln!(regs, "  reg [{}:0] {reg} = 0;", s.width - 1);
             ports.push(format!(".{}({reg})", s.hdl));
             let _ = writeln!(sets, "          {id}: {reg} = val;");
+        }
+        if s.inout {
+            val_width = val_width.max(s.width);
+            let (reg, net, w) = (format!("koel_in_{id}"), format!("koel_io_{id}"), s.width);
+            let _ = writeln!(regs, "  reg [{}:0] {reg} = {w}'bz;", w - 1);
+            let _ = writeln!(regs, "  wire [{}:0] {net} = {reg};", w - 1);
+            ports.push(format!(".{}({net})", s.hdl));
+            let _ = writeln!(sets, "          {id}: {reg} = val;");
+            let _ = writeln!(releases, "          {id}: {reg} = {w}'bz;");
         }
         let _ = writeln!(
             gets,
@@ -179,6 +194,9 @@ module koel_tb;
       case (cmd)
         "set": case (id)
 {sets}          default: ;
+        endcase
+        "release": case (id)
+{releases}          default: ;
         endcase
         "eval": #1;
         "get": begin

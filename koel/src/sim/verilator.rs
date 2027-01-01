@@ -11,7 +11,9 @@ use super::{
 use crate::hdl::{HDLTransformer, Output, Verilog};
 use crate::{Bits, Circuit};
 use libloading::Library;
+use std::collections::HashMap;
 use std::ffi::{CString, c_char, c_int, c_void};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
@@ -59,6 +61,8 @@ pub struct Verilator {
     get_words: GetWords,
     /// Signal widths by id; over 64 bits takes the word path.
     widths: Vec<usize>,
+    /// For each inout, the ids of the wrapper inputs that hold its value and enable.
+    inouts: HashMap<u32, (u32, u32)>,
     // Dropped after `Drop::drop` frees the model; the fn pointers above point into it.
     _lib: Library,
 }
@@ -72,14 +76,18 @@ impl Simulator for Verilator {
         let tools = Tools::get()?;
         let rtl = Verilog.transform(circuit);
         let (mut externs, key) = extern_sources(circuit)?;
-        if !externs.is_empty() {
+        let wrapper = wrapper(index);
+        let has_externs = !externs.is_empty();
+        if has_externs || wrapper.is_some() {
+            let top = wrapper
+                .as_ref()
+                .map_or(index.module.as_str(), |_| "koel_top");
+            externs.extend(["--top-module".into(), top.into()]);
+        }
+        if has_externs {
             // Extern files may hold modules nothing instantiates, and behavioral
             // models may hold delays, which koel's own clock stepping replaces.
-            externs.extend([
-                "--top-module".into(),
-                index.module.clone(),
-                "--no-timing".into(),
-            ]);
+            externs.push("--no-timing".into());
         }
         let dir = cache_dir(
             "verilator",
@@ -88,15 +96,32 @@ impl Simulator for Verilator {
                 SHIM.as_bytes(),
                 VERILATE.join(" ").as_bytes(),
                 rtl.as_bytes(),
+                wrapper.as_deref().unwrap_or_default().as_bytes(),
                 &key,
             ],
         );
         let runtime = runtime(tools)?;
-        build_once(&dir, |tmp| build(tools, &runtime, circuit, &externs, tmp))?;
+        build_once(&dir, |tmp| {
+            build(tools, &runtime, circuit, wrapper.as_deref(), &externs, tmp)
+        })?;
         let vcd = vcd
             .map(|p| CString::new(p.as_os_str().as_encoded_bytes()))
             .transpose()
             .map_err(|_| Error::new("koel: VCD path contains a NUL byte"))?;
+
+        // Name, whether it is a port of the model, and width of each slot in the shim.
+        let mut slots: Vec<(String, bool, usize)> = index
+            .signals
+            .iter()
+            .map(|s| (s.bare().to_string(), s.input, s.width))
+            .collect();
+        let mut inouts = HashMap::new();
+        for (id, s) in index.signals.iter().enumerate().filter(|(_, s)| s.inout) {
+            let value = slots.len() as u32;
+            slots.push((format!("koel_val_{id}"), true, s.width));
+            slots.push((format!("koel_en_{id}"), true, 1));
+            inouts.insert(id as u32, (value, value + 1));
+        }
 
         // SAFETY: the library is our shim built above; the types match its extern "C" functions.
         unsafe {
@@ -111,20 +136,26 @@ impl Simulator for Verilator {
                 get: *lib.get(b"koel_get").map_err(symbol)?,
                 set_words: *lib.get(b"koel_set_words").map_err(symbol)?,
                 get_words: *lib.get(b"koel_get_words").map_err(symbol)?,
-                widths: index.signals.iter().map(|s| s.width).collect(),
+                widths: slots.iter().map(|s| s.2).collect(),
+                inouts,
                 model: new(
-                    index.signals.len() as u32,
+                    slots.len() as u32,
                     vcd.as_ref().map_or(std::ptr::null(), |p| p.as_ptr()),
                 ),
                 _lib: lib,
             };
-            for (id, s) in index.signals.iter().enumerate() {
-                let name = CString::new(s.bare()).expect("Verilog identifiers have no NUL");
-                let width = s.width as u32;
-                if bind(sim.model, id as u32, name.as_ptr(), s.input as c_int, width) != 0 {
+            for (id, (name, port, width)) in slots.into_iter().enumerate() {
+                let c_name = CString::new(name.as_str()).expect("Verilog identifiers have no NUL");
+                if bind(
+                    sim.model,
+                    id as u32,
+                    c_name.as_ptr(),
+                    port as c_int,
+                    width as u32,
+                ) != 0
+                {
                     return Err(Error::new(format!(
-                        "koel: Verilator kept no variable for `{}`",
-                        s.name
+                        "koel: Verilator kept no variable for `{name}`"
                     )));
                 }
             }
@@ -133,6 +164,10 @@ impl Simulator for Verilator {
     }
 
     fn set(&mut self, id: u32, value: &Bits) {
+        if let Some(&(slot, enable)) = self.inouts.get(&id) {
+            self.set(enable, &Bits::ones(1));
+            return self.set(slot, value);
+        }
         let width = self.widths[id as usize];
         assert_eq!(
             value.width(),
@@ -148,6 +183,11 @@ impl Simulator for Verilator {
                 (self.set)(self.model, id, value.words()[0])
             }
         }
+    }
+
+    fn release(&mut self, id: u32) {
+        let (_, enable) = self.inouts[&id];
+        self.set(enable, &Bits::from(0u64).zext(1));
     }
 
     fn get(&mut self, id: u32) -> Logic {
@@ -166,6 +206,37 @@ impl Simulator for Verilator {
         // SAFETY: `model` is live until drop.
         unsafe { (self.eval)(self.model) }
     }
+}
+
+/// A top module that drives each inout from a value and an enable input. Verilator doesn't
+/// combine what the test drives onto a top-level inout with what the circuit drives.
+/// `None` if the circuit has no inout.
+fn wrapper(index: &Index) -> Option<String> {
+    if !index.signals.iter().any(|s| s.inout) {
+        return None;
+    }
+    let (mut ports, mut nets, mut conns) = (Vec::new(), String::new(), Vec::new());
+    for (id, s) in index.signals.iter().enumerate() {
+        let (hdl, w, msb) = (&s.hdl, s.width, s.width - 1);
+        if s.input {
+            ports.push(format!("  input [{msb}:0] {hdl}"));
+        } else if s.inout {
+            ports.push(format!("  input [{msb}:0] koel_val_{id}"));
+            ports.push(format!("  input koel_en_{id}"));
+            let _ = writeln!(nets, "  wire [{msb}:0] {hdl};");
+            let _ = writeln!(
+                nets,
+                "  assign {hdl} = koel_en_{id} ? koel_val_{id} : {w}'bz;"
+            );
+        } else {
+            continue;
+        }
+        conns.push(format!("    .{hdl}({hdl})"));
+    }
+    let (module, ports, conns) = (&index.module, ports.join(",\n"), conns.join(",\n"));
+    Some(format!(
+        "module koel_top (\n{ports}\n);\n{nets}  {module} {module} (\n{conns}\n  );\nendmodule\n"
+    ))
 }
 
 fn symbol(e: libloading::Error) -> Error {
@@ -264,14 +335,19 @@ fn build(
     tools: &Tools,
     runtime: &Path,
     circuit: &Circuit,
+    wrapper: Option<&str>,
     externs: &[String],
     tmp: &Path,
 ) -> Result<(), Error> {
     Verilog.write(std::slice::from_ref(circuit), Output::Directory(tmp))?;
     std::fs::write(tmp.join("shim.cpp"), SHIM)?;
+    if let Some(text) = wrapper {
+        std::fs::write(tmp.join("koel_top.v"), text)?;
+    }
     run(Command::new(&tools.verilator)
         .current_dir(tmp)
         .args(VERILATE)
+        .args(wrapper.map(|_| "koel_top.v"))
         .args(externs))?;
 
     // What `verilator_includer` does in Verilator's own makefile.

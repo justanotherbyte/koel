@@ -73,8 +73,15 @@ impl Parse for ExternModule {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Direction {
+    Input,
+    Output,
+    Inout,
+}
+
 struct PortInfo {
-    input: bool,
+    direction: Direction,
     name: String,
     width: usize,
 }
@@ -103,7 +110,7 @@ pub fn expand(m: ExternModule) -> syn::Result<TokenStream> {
     for c in &m.clocks {
         let ok = ports
             .iter()
-            .any(|p| *c == p.name && p.input && p.width == 1);
+            .any(|p| *c == p.name && p.direction == Direction::Input && p.width == 1);
         if !ok {
             let msg = format!("koel: `{module}` has no 1-bit input `{c}`");
             return Err(Error::new_spanned(c, msg));
@@ -119,8 +126,14 @@ pub fn expand(m: ExternModule) -> syn::Result<TokenStream> {
             })
     };
 
-    let data_in: Vec<&PortInfo> = ports.iter().filter(|p| p.input && !is_clock(p)).collect();
-    let outs: Vec<&PortInfo> = ports.iter().filter(|p| !p.input).collect();
+    let with_direction = |d| {
+        ports
+            .iter()
+            .filter(move |p| p.direction == d && !is_clock(p))
+    };
+    let data_in: Vec<&PortInfo> = with_direction(Direction::Input).collect();
+    let outs: Vec<&PortInfo> = with_direction(Direction::Output).collect();
+    let pads: Vec<&PortInfo> = with_direction(Direction::Inout).collect();
     let clock_ids = &m.clocks;
     let clock_names: Vec<String> = clock_ids.iter().map(Ident::to_string).collect();
     let in_ids = data_in
@@ -129,6 +142,18 @@ pub fn expand(m: ExternModule) -> syn::Result<TokenStream> {
         .collect::<syn::Result<Vec<_>>>()?;
     let in_names: Vec<&str> = data_in.iter().map(|p| p.name.as_str()).collect();
     let in_widths = data_in.iter().map(|p| p.width);
+    let pad_ids = pads
+        .iter()
+        .map(|p| ident(p))
+        .collect::<syn::Result<Vec<_>>>()?;
+    let pad_names: Vec<&str> = pads.iter().map(|p| p.name.as_str()).collect();
+    let pad_widths = pads.iter().map(|p| p.width);
+    // Pins are often `Async`, so inouts get their own domain.
+    let [pad_param, pad_bound, pad_arg] = if pads.is_empty() {
+        [quote!(), quote!(), quote!()]
+    } else {
+        [quote!(, P = D), quote!(, P), quote!(, P)]
+    };
     let out_ids = outs
         .iter()
         .map(|p| ident(p))
@@ -150,7 +175,7 @@ pub fn expand(m: ExternModule) -> syn::Result<TokenStream> {
     let ExternModule {
         attrs, vis, name, ..
     } = &m;
-    let in_doc = format!("Inputs of `{module}`, except clocks.");
+    let in_doc = format!("Inputs and inouts of `{module}`, except clocks.");
     let out_doc = format!("Outputs of `{module}`.");
     let fn_doc = format!(
         "Instantiate `{module}`. The generated Verilog holds a plain instance; \
@@ -167,8 +192,9 @@ pub fn expand(m: ExternModule) -> syn::Result<TokenStream> {
             pub const MODULE: &str = #module;
 
             #[doc = #in_doc]
-            pub struct Inputs<D = ::koel::Sys> {
+            pub struct Inputs<D = ::koel::Sys #pad_param> {
                 #(pub #in_ids: ::koel::Signal<#in_widths, D>,)*
+                #(pub #pad_ids: ::koel::Inout<#pad_widths, P>,)*
                 #in_marker
             }
 
@@ -179,9 +205,9 @@ pub fn expand(m: ExternModule) -> syn::Result<TokenStream> {
             }
 
             #[doc = #fn_doc]
-            pub fn instance<D: ::koel::Domain>(
+            pub fn instance<D: ::koel::Domain #pad_bound>(
                 #(#clock_ids: ::koel::Clock<D>,)*
-                #inputs: Inputs<D>,
+                #inputs: Inputs<D #pad_arg>,
             ) -> Outputs<D> {
                 let outs = ::koel::__private::instance(
                     MODULE,
@@ -191,6 +217,7 @@ pub fn expand(m: ExternModule) -> syn::Result<TokenStream> {
                     &[
                         #((#clock_names, ::koel::__private::raw(#clock_ids)),)*
                         #((#in_names, ::koel::__private::raw(#inputs.#in_ids)),)*
+                        #((#pad_names, ::koel::__private::raw(#inputs.#pad_ids.q())),)*
                     ],
                     &[#((#out_names, #out_widths)),*],
                 );
@@ -254,10 +281,10 @@ fn parse_portlist(module: &str, text: &str) -> Result<Vec<PortInfo>, String> {
             else {
                 return Err(bad());
             };
-            let input = match dir {
-                "input" => true,
-                "output" => false,
-                "inout" => return Err(format!("koel: inout port `{name}` is not supported")),
+            let direction = match dir {
+                "input" => Direction::Input,
+                "output" => Direction::Output,
+                "inout" => Direction::Inout,
                 _ => return Err(bad()),
             };
             let (hi, lo) = range
@@ -267,7 +294,7 @@ fn parse_portlist(module: &str, text: &str) -> Result<Vec<PortInfo>, String> {
                 .ok_or_else(bad)?;
             let [hi, lo] = [hi, lo].map(|n| n.parse::<usize>().map_err(|_| bad()));
             Ok(PortInfo {
-                input,
+                direction,
                 name: name.to_string(),
                 width: hi?.abs_diff(lo?) + 1,
             })
@@ -280,18 +307,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn portlist_widths_and_inout() {
-        let text = "module m\ninput [0:0] clk\ninput [9:2] a\noutput [0:3] q\n";
+    fn portlist_widths_and_directions() {
+        let text = "module m\ninput [0:0] clk\ninput [9:2] a\noutput [0:3] q\ninout [0:0] x\n";
         let p = parse_portlist("m", text).unwrap();
         let got: Vec<_> = p
             .iter()
-            .map(|p| (p.input, p.name.as_str(), p.width))
+            .map(|p| (p.direction, p.name.as_str(), p.width))
             .collect();
-        assert_eq!(got, [(true, "clk", 1), (true, "a", 8), (false, "q", 4)]);
-        let err = parse_portlist("m", "module m\ninout [0:0] x\n")
-            .map(|_| ())
-            .unwrap_err();
-        assert!(err.contains("inout"));
+        use Direction::*;
+        assert_eq!(
+            got,
+            [
+                (Input, "clk", 1),
+                (Input, "a", 8),
+                (Output, "q", 4),
+                (Inout, "x", 1)
+            ]
+        );
         assert!(parse_portlist("m", "module other\n").map(|_| ()).is_err());
     }
 }

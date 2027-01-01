@@ -19,6 +19,8 @@ pub struct CircuitId(usize);
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Op {
     Input(String),
+    /// A bidirectional port. inputs: `[enable, value]`, or none if never driven.
+    Inout(String),
     Const(Bits),
     Add,
     Sub,
@@ -196,6 +198,7 @@ pub(crate) fn check_node(id: NodeId, node: &Node, nodes: &[Node]) -> Result<(), 
     let width1 = |n: &Option<NodeId>| n.is_none_or(|n| nodes[n.0].width == 1);
     let ok = match &node.op {
         Op::Input(_) => iw.is_empty(),
+        Op::Inout(_) => iw.is_empty() || iw[..] == [1, w],
         Op::Const(v) => iw.is_empty() && v.min_width() <= w,
         Op::Add | Op::Sub | Op::And | Op::Or | Op::Xor => iw[..] == [w, w],
         Op::Shl(_) | Op::Shr(_) | Op::Not => iw[..] == [w],
@@ -312,6 +315,7 @@ impl Builder {
         let pure = !matches!(
             node.op,
             Op::Input(_)
+                | Op::Inout(_)
                 | Op::Output(_)
                 | Op::Reg { .. }
                 | Op::Mem { .. }

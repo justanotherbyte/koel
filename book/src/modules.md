@@ -87,6 +87,38 @@ fn echo(bus: Pins) -> Pins {
 
 This gives inputs `bus_tx` and `bus_led`, and outputs `tx` and `led`. An input interface may hold a `Clock` field. An output one may not, the same as `output()`.
 
+## Inout ports
+
+An `Inout<W>` parameter becomes an `inout` port. `q()` reads the pin. `drive(en, value)` drives it while `en` is 1 and releases it otherwise:
+
+```rust
+#[koel::module]
+fn open_drain(clk: Clock, low: Signal<1>, sda: Inout<1, Async>) -> Signal<1> {
+    let level = sync2(&RegSpec::new(clk), sda.q());
+    sda.drive(low, 0);
+    level
+}
+```
+
+```verilog
+assign sda = low ? _t0 : 1'bz;
+```
+
+The second parameter is the domain of `q()`. A pin with no clock, such as I2C SDA, is `Async`, so its value must go through `sync2`.
+
+`drive` takes the port by value, so driving it twice is a compile error. Call `q()` first if you need both. A port that you never drive stays released.
+
+To let another module or an extern cell drive the pin, pass the port on:
+
+```rust
+stretch(clk, rst, pads.scl);
+let level = iobuf::instance(iobuf::Inputs { I: data, T: !en, IO: pads.sda }).O;
+```
+
+A pin reads back what you drive, so logic from `q()` to `en` or `value` needs a register on the way. Without one, elaboration panics with a combinational loop.
+
+An `Inout` can be a field of an interface parameter. It can't be part of the return value. A module with an `Inout` may return nothing.
+
 ## Generic modules
 
 A module can be generic over domains and const parameters. The generics move to `circuit`:

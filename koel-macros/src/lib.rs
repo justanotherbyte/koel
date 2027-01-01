@@ -21,7 +21,8 @@ use syn::{
 /// Generates a braced `struct <fn_name> {}` (type namespace only, so it
 /// coexists with the fn) whose `circuit()` returns a `koel::Circuit`.
 /// Parameters become input ports. A `#[derive(Interface)]` parameter `bus`
-/// gives one input port per field, named `bus_field`.
+/// gives one input port per field, named `bus_field`. An `Inout` parameter becomes
+/// an `inout` port. A module with one may return nothing.
 /// A single `Signal` return becomes port `out`.
 /// A `#[derive(Interface)]` struct return gives one port per field, named after
 /// the field (nested structs give `outer_inner`).
@@ -93,14 +94,11 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
         }
     }
 
+    let input_tys = port_tys.clone();
+
     // None = single return value, Some(n) = n-tuple.
     let tuple_len = match &f.sig.output {
-        ReturnType::Default => {
-            return Err(Error::new_spanned(
-                &f.sig,
-                "koel: a module must return at least one signal",
-            ));
-        }
+        ReturnType::Default => Some(0),
         ReturnType::Type(_, ty) => match &**ty {
             Type::Tuple(t) => {
                 port_tys.extend(&t.elems);
@@ -118,6 +116,16 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
         .map(|ty| quote!(<#ty as ::koel::__private::Shaped>::SHAPE))
         .collect();
     let n_ports = port_shapes.len();
+    let check_ports = (n_out == 0).then(|| {
+        quote! {
+            const {
+                ::core::assert!(
+                    false #(|| <#input_tys as ::koel::__private::Shaped>::HAS_INOUT)*,
+                    "koel: a module must return at least one signal or take an `Inout`"
+                )
+            };
+        }
+    });
 
     let names = match explicit {
         Some(names) if names.len() != n_out => {
@@ -132,6 +140,7 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
         Some(names) => names.into_iter().map(Some).collect(),
         // A bare return: a signal is `out`, a struct's fields keep their own names.
         None if tuple_len.is_none() => vec![None],
+        None if n_out == 0 => Vec::new(),
         None => tail_names(f, n_out)?.into_iter().map(Some).collect(),
     };
     // A bare return has no name, so its ports get no prefix.
@@ -246,6 +255,7 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
 
             #[doc(hidden)]
             pub fn __koel_elaborate #impl_g () #where_g {
+                #check_ports
                 ::koel::__private::enter_top();
                 #(let #params = ::koel::Port::input(#param_names);)*
                 #bind
@@ -710,6 +720,8 @@ fn derive_interface_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> 
             const SHAPE: ::koel::pins::Shape = ::koel::pins::Shape::Group(
                 &[#((#fields, <#tys as ::koel::__private::Shaped>::SHAPE)),*],
             );
+            const HAS_INOUT: bool =
+                false #(|| <#tys as ::koel::__private::Shaped>::HAS_INOUT)*;
         }
 
         impl #impl_g ::koel::Interface for #name #ty_g #out_where {
@@ -905,9 +917,9 @@ pub fn derive_domain(item: TokenStream) -> TokenStream {
 ///
 /// At compile time, yosys reads `files` (relative to the crate's `Cargo.toml`)
 /// with `defines` set and lists `module`'s ports, with parameters at their
-/// defaults. The macro generates `Inputs` (every input except `clocks`),
+/// defaults. The macro generates `Inputs` (every input and inout except `clocks`),
 /// `Outputs`, and `instance(clocks.., inputs) -> Outputs`. All ports share one
-/// clock domain.
+/// clock domain, except that the inouts share their own, which may be `Async`.
 ///
 /// Generated Verilog holds a plain instance of `module` and no definition, so
 /// synthesis picks up the real cell. Simulators also read `files`, with
@@ -916,7 +928,7 @@ pub fn derive_domain(item: TokenStream) -> TokenStream {
 ///
 /// koel can't see inside the module. It treats every output as registered,
 /// so it neither checks for a combinational loop through the module nor knows
-/// its read latency; check the cell's datasheet. `inout` ports are a compile error.
+/// its read latency; check the cell's datasheet.
 #[proc_macro]
 pub fn extern_module(item: TokenStream) -> TokenStream {
     extern_module::expand(syn::parse_macro_input!(item as extern_module::ExternModule))

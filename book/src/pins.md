@@ -117,4 +117,4 @@ impl Setting for FastSlew {
 
 ## What is left out
 
-Pin maps don't set clock periods. Add `create_clock` yourself, in the XDC file for Vivado or an SDC file for Quartus, or the tool can't check timing against your clock. Koel has no `inout` ports, so it can't map a bidirectional pin such as I2C SDA.
+Pin maps don't set clock periods. Add `create_clock` yourself, in the XDC file for Vivado or an SDC file for Quartus, or the tool can't check timing against your clock.
