@@ -2,11 +2,12 @@
 //! loaded into the test process.
 //!
 //! The Verilator runtime (`verilated.cpp` and friends) is compiled once per
-//! Verilator version into the cache. Each circuit then costs one `verilator
+//! Verilator version and file list into the cache. Each circuit then costs one `verilator
 //! --cc` run, two C++ compiles in parallel, and a link.
 
 use super::{
-    Error, Index, Logic, Simulator, build_once, cache_dir, extern_sources, run, tool_error,
+    Error, Index, Logic, Simulator, build_once, build_once_locked, cache_dir, extern_sources, run,
+    tool_error,
 };
 use crate::hdl::{HDLTransformer, Output, Verilog};
 use crate::{Bits, Circuit};
@@ -19,12 +20,6 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 const SHIM: &str = include_str!("verilator_shim.cpp");
-const RUNTIME: [&str; 4] = [
-    "verilated.cpp",
-    "verilated_dpi.cpp",
-    "verilated_threads.cpp",
-    "verilated_vcd_c.cpp",
-];
 
 /// `verilator` flags; part of the cache key.
 const VERILATE: [&str; 11] = [
@@ -40,6 +35,10 @@ const VERILATE: [&str; 11] = [
     "-f",
     "filelist.f",
 ];
+
+/// `g++` link flags; part of the cache key. `defs` makes a missing function a link
+/// error. Without it the library loads, then kills the process at the first call.
+const LINK: [&str; 2] = ["-shared", "-Wl,-z,defs"];
 
 type New = unsafe extern "C" fn(u32, *const c_char) -> *mut c_void;
 type Free = unsafe extern "C" fn(*mut c_void);
@@ -95,14 +94,14 @@ impl Simulator for Verilator {
                 tools.version.as_bytes(),
                 SHIM.as_bytes(),
                 VERILATE.join(" ").as_bytes(),
+                LINK.join(" ").as_bytes(),
                 rtl.as_bytes(),
                 wrapper.as_deref().unwrap_or_default().as_bytes(),
                 &key,
             ],
         );
-        let runtime = runtime(tools)?;
         build_once(&dir, |tmp| {
-            build(tools, &runtime, circuit, wrapper.as_deref(), &externs, tmp)
+            build(tools, circuit, wrapper.as_deref(), &externs, tmp)
         })?;
         let vcd = vcd
             .map(|p| CString::new(p.as_os_str().as_encoded_bytes()))
@@ -294,24 +293,42 @@ impl Tools {
     }
 }
 
-/// `libverilated.a`, built once per Verilator version and flag set.
-fn runtime(tools: &Tools) -> Result<PathBuf, Error> {
+/// The runtime files a model needs, without `.cpp`, from its `Vtop_classes.mk`.
+fn runtime_files(classes: &str) -> Vec<String> {
+    let classes = classes.replace("\\\n", " ");
+    let lists = classes.lines().filter(|l| l.starts_with("VM_GLOBAL_"));
+    // Each is `VM_GLOBAL_FAST += verilated verilated_dpi`.
+    lists
+        .flat_map(|l| l.split_whitespace().skip(2).map(Into::into))
+        .collect()
+}
+
+/// `libverilated.a`, built once per Verilator version, flag set and file list.
+/// Call only inside [`build_once`].
+fn runtime(tools: &Tools, files: &[String]) -> Result<PathBuf, Error> {
     let cflags = tools.cflags();
     let flags = cflags.join(" ");
     let dir = cache_dir(
         "verilator-runtime",
-        &[tools.version.as_bytes(), flags.as_bytes()],
+        &[
+            tools.version.as_bytes(),
+            flags.as_bytes(),
+            files.join(" ").as_bytes(),
+        ],
     );
-    build_once(&dir, |tmp| {
-        let jobs = RUNTIME.map(|file| {
-            Command::new("g++")
-                .current_dir(tmp)
-                .args(&cflags)
-                .arg("-c")
-                .arg(tools.include.join(file))
-                .spawn()
-                .map_err(|e| tool_error("g++", e))
-        });
+    build_once_locked(&dir, |tmp| {
+        let jobs: Vec<_> = files
+            .iter()
+            .map(|file| {
+                Command::new("g++")
+                    .current_dir(tmp)
+                    .args(&cflags)
+                    .arg("-c")
+                    .arg(tools.include.join(format!("{file}.cpp")))
+                    .spawn()
+                    .map_err(|e| tool_error("g++", e))
+            })
+            .collect();
         for job in jobs {
             let mut child = job?;
             let status = child.wait()?;
@@ -321,11 +338,11 @@ fn runtime(tools: &Tools) -> Result<PathBuf, Error> {
                 )));
             }
         }
-        let objects = RUNTIME.map(|f| f.replace(".cpp", ".o"));
+        let objects = files.iter().map(|f| format!("{f}.o"));
         run(Command::new("ar")
             .current_dir(tmp)
             .args(["rcs", "libverilated.a"])
-            .args(&objects))?;
+            .args(objects))?;
         Ok(())
     })?;
     Ok(dir.join("libverilated.a"))
@@ -333,7 +350,6 @@ fn runtime(tools: &Tools) -> Result<PathBuf, Error> {
 
 fn build(
     tools: &Tools,
-    runtime: &Path,
     circuit: &Circuit,
     wrapper: Option<&str>,
     externs: &[String],
@@ -350,8 +366,16 @@ fn build(
         .args(wrapper.map(|_| "koel_top.v"))
         .args(externs))?;
 
-    // What `verilator_includer` does in Verilator's own makefile.
     let obj = tmp.join("obj_dir");
+    let files = runtime_files(&std::fs::read_to_string(obj.join("Vtop_classes.mk"))?);
+    if files.is_empty() {
+        return Err(Error::new(
+            "koel: Verilator's `Vtop_classes.mk` lists no runtime files",
+        ));
+    }
+    let runtime = runtime(tools, &files)?;
+
+    // What `verilator_includer` does in Verilator's own makefile.
     let mut all = String::new();
     let mut sources: Vec<_> = std::fs::read_dir(&obj)?
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
@@ -385,10 +409,27 @@ fn build(
     }
     run(Command::new("g++")
         .current_dir(&obj)
-        .args(["-shared", "-o", "../libdut.so", "koel_all.o", "shim.o"])
+        .args(LINK)
+        .args(["-o", "../libdut.so", "koel_all.o", "shim.o"])
         .arg("-Wl,--whole-archive")
         .arg(runtime)
         .args(["-Wl,--no-whole-archive", "-lpthread"]))?;
     std::fs::remove_dir_all(&obj)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runtime_files_come_from_both_global_lists() {
+        let classes = "VM_CLASSES_FAST += \\\n  Vtop \\\n\n\
+                       VM_GLOBAL_FAST += \\\n  verilated \\\n  verilated_rtmd \\\n\n\
+                       VM_GLOBAL_SLOW += \\\n  verilated_slow \\\n\n# end\n";
+        assert_eq!(
+            runtime_files(classes),
+            ["verilated", "verilated_rtmd", "verilated_slow"]
+        );
+    }
 }

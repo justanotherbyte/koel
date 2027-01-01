@@ -404,8 +404,16 @@ pub(crate) fn build_once(
     // shortcut: one lock for every build in the process, so two tests never build the
     // same thing twice; key it by `dir` if distinct Verilator builds start to queue.
     static LOCK: Mutex<()> = Mutex::new(());
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
     let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    build_once_locked(dir, build)
+}
+
+/// [`build_once`] for a build inside another one, which already holds the lock.
+pub(crate) fn build_once_locked(
+    dir: &Path,
+    build: impl FnOnce(&Path) -> Result<(), Error>,
+) -> Result<(), Error> {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
     if dir.exists() {
         return Ok(());
     }
