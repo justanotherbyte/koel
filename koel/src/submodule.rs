@@ -56,7 +56,7 @@ impl Submodule {
 
     /// The output port `name`. A bare return is `out`, and stays unnamed so the
     /// caller's `let` can name it.
-    pub(crate) fn output(&self, name: &str, width: usize) -> Raw {
+    pub fn output(&self, name: &str, width: usize) -> Raw {
         with_builder(|b| {
             let port = or_out(name);
             let out = b.push(Op::InstanceOut(port.into()), &[self.instance], width);

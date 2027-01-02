@@ -276,3 +276,81 @@ fn ports_declared_in_a_submodule_reach_the_top() {
     assert_equivalent(&probed_top::circuit(), &modules);
     assert_lints(&modules);
 }
+
+#[derive(Interface)]
+struct Reply {
+    lane: Lane,
+    ready: Signal<1, Eth>,
+}
+
+#[koel::module]
+fn replier(clk: Clock, a: Signal<4>, up: Signal<1, Eth>) -> Reply {
+    let data = reg(&RegSpec::new(clk), a);
+    Reply {
+        lane: Lane {
+            data,
+            valid: a.ne(0),
+        },
+        ready: up,
+    }
+}
+
+/// `valid` depends on `data` without a register: a path through two fields is no loop.
+#[koel::module]
+fn requester(clk: Clock, eth: Clock<Eth>, reply: Reply) -> (Signal<4>, Signal<1, Eth>) {
+    let request = reply.lane.data + 1;
+    let seen = reg(&RegSpec::new(eth), reply.ready);
+    let _count = reg(&RegSpec::new(clk), request).enable(reply.lane.valid);
+    (request, seen)
+}
+
+#[koel::module]
+fn feedback(
+    clk: Clock,
+    eth: Clock<Eth>,
+    up: Signal<1, Eth>,
+) -> (Signal<4>, Signal<1>, Signal<1, Eth>) {
+    let wires = Wires::<Reply>::new();
+    let (request, seen) = requester(clk, eth, wires.q());
+    let valid = wires.q().lane.valid;
+    wires.assign(replier(clk, request, up));
+    (request, valid, seen)
+}
+
+#[test]
+fn wires_connect_modules_that_feed_each_other() {
+    let modules = feedback::modules();
+    assert_eq!(names(&modules), ["requester", "replier", "feedback"]);
+    assert_equivalent(&feedback::circuit(), &modules);
+    assert_lints(&modules);
+}
+
+#[test]
+#[should_panic(expected = "wire `lane_data` declared but never assigned")]
+fn unassigned_wires_are_rejected() {
+    Circuit::build("t", || {
+        let _ = Wires::<Reply>::new();
+    });
+}
+
+/// `data` depends on itself through `bare`.
+#[koel::module]
+fn looped_field() -> Lane {
+    let wires = Wires::<Lane>::new();
+    let lane = wires.q();
+    let inverted = bare(wires.q());
+    wires.assign(inverted);
+    lane
+}
+
+#[test]
+#[should_panic(expected = "combinational loop: `data`")]
+fn loop_through_one_field_is_rejected() {
+    looped_field::circuit();
+}
+
+#[test]
+#[should_panic(expected = "combinational loop")]
+fn loop_through_one_field_and_a_submodule_is_rejected() {
+    looped_field::modules();
+}

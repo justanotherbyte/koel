@@ -3,6 +3,7 @@ use std::marker::PhantomData;
 use crate::bits::{Bits, IntoBits};
 use crate::bundle::{Bundle, leaves};
 use crate::domain::{Domain, Sys};
+use crate::interface::Interface;
 use crate::ir::{Builder, Op, Raw, with_builder};
 use crate::signal::{Port, Signal, node};
 
@@ -227,6 +228,78 @@ impl<const W: usize, D: Domain> Wire<W, D> {
 }
 
 impl<const W: usize, D: Domain> Default for Wire<W, D> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// One wire per signal of a `#[derive(Interface)]` struct, all assigned together later.
+///
+/// Use it to read a module's outputs before you call the module:
+///
+/// ```
+/// use koel::prelude::*;
+///
+/// #[derive(Interface)]
+/// struct Reply {
+///     ready: Signal,
+///     data: Signal<8>,
+/// }
+///
+/// #[koel::module]
+/// fn client(clk: Clock, reply: Reply) -> Signal<8> {
+///     reg(&RegSpec::new(clk), reply.data).enable(reply.ready)
+/// }
+///
+/// #[koel::module]
+/// fn server(request: Signal<8>) -> Reply {
+///     Reply { ready: request.ne(0), data: request + 1 }
+/// }
+///
+/// #[koel::module]
+/// fn top(clk: Clock) -> Signal<8> {
+///     let reply = Wires::<Reply>::new();
+///     let request = client(clk, reply.q());
+///     reply.assign(server(request));
+///     request
+/// }
+/// # top::circuit();
+/// # top::modules();
+/// ```
+#[derive(Debug)]
+#[must_use = "declared wires must be assigned with `.assign(value)`"]
+pub struct Wires<I>(Vec<Raw>, PhantomData<fn() -> I>);
+
+impl<I: Interface + Port> Wires<I> {
+    pub fn new() -> Self {
+        let mut wires = Vec::new();
+        I::from_leaves("", &mut |name, w| {
+            let wire = with_builder(|b| {
+                let wire = b.push(Op::Wire, &[], w);
+                b.node_mut(wire).name = (!name.is_empty()).then(|| name.into());
+                wire
+            });
+            wires.push(wire);
+            wire
+        });
+        Wires(wires, PhantomData)
+    }
+
+    pub fn q(&self) -> I {
+        let mut wires = self.0.iter();
+        I::from_leaves("", &mut |_, _| *wires.next().unwrap())
+    }
+
+    pub fn assign(self, value: I) {
+        let mut values = Vec::new();
+        value.connect("", &mut values);
+        for (wire, (_, value)) in self.0.into_iter().zip(values) {
+            assign(wire, value);
+        }
+    }
+}
+
+impl<I: Interface + Port> Default for Wires<I> {
     fn default() -> Self {
         Self::new()
     }

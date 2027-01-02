@@ -68,7 +68,7 @@ pub use koel_macros::{
     Bundle, Domain, Enum, Interface, cat, extern_module, formal, module, pins, select, test, when,
 };
 pub use mem::{Mem, MemReader};
-pub use reg::{Clock, Reg, RegSpec, Reset, Wire, reg, reg_fb};
+pub use reg::{Clock, Reg, RegSpec, Reset, Wire, Wires, reg, reg_fb};
 pub use select::{Select, select};
 pub use signal::{BitIndex, ConstantError, Port, Signal, constant, input, output};
 pub use sim::{Dut, Icarus, Logic, Verilator};
@@ -217,8 +217,8 @@ pub mod __private {
 pub mod prelude {
     pub use crate::{
         Async, Bits, Bundle, Circuit, Clock, Domain, Dut, Enum, Icarus, Inout, Interface, Logic,
-        Mem, MemReader, Port, Reg, RegSpec, Reset, Signal, Stream, Sys, Verilator, Wire, cat,
-        constant, input, mux, output, reg, reg_fb, select, sync2, when,
+        Mem, MemReader, Port, Reg, RegSpec, Reset, Signal, Stream, Sys, Verilator, Wire, Wires,
+        cat, constant, input, mux, output, reg, reg_fb, select, sync2, when,
     };
 }
 

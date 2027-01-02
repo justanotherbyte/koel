@@ -154,7 +154,9 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
     let fname_str = fname.unraw().to_string();
     let (_, ty_g, _) = f.sig.generics.split_for_impl();
     let turbofish = ty_g.as_turbofish();
-    let instance_outs = quote!(#(::koel::Interface::from_submodule(#names, &__koel_instance)),*);
+    let instance_outs = quote! {
+        #(::koel::Interface::from_leaves(#names, &mut |port, w| __koel_instance.output(port, w))),*
+    };
     let instance_outs = match n_out {
         // A one-element tuple needs its comma.
         1 if tuple_len.is_some() => quote!((#instance_outs,)),
@@ -709,11 +711,14 @@ fn derive_interface_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> 
                 );)*
             }
 
-            fn from_submodule(prefix: &str, instance: &::koel::__private::Submodule) -> Self {
+            fn from_leaves(
+                prefix: &str,
+                leaf: &mut dyn FnMut(&str, usize) -> ::koel::ir::Raw,
+            ) -> Self {
                 Self {
-                    #(#members: <#tys as ::koel::Interface>::from_submodule(
+                    #(#members: <#tys as ::koel::Interface>::from_leaves(
                         &::koel::__private::port_name(prefix, #fields),
-                        instance,
+                        leaf,
                     ),)*
                 }
             }
