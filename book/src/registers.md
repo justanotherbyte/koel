@@ -56,6 +56,8 @@ let addr = reg(&spec, next_addr);
 log.write(we & !srst, addr, data); // `we` and `data` must come from `spec` logic too
 ```
 
+`srst` rises up to two clock edges after `rst`, so writes can still finish in that time.
+
 ## Three ways to make a register
 
 `reg(&spec, d)` registers a value you already have.
