@@ -29,10 +29,10 @@ pub fn uart_rx<D: Domain, const CLKS: u64>(
         let data_bit = !s.bit.eq(0) & s.bit.lt(9);
         RxState {
             armed: s.armed | rx,
-            busy: mux(start, 1, mux(tick & last, 0, s.busy)),
+            busy: when! { start => 1, tick & last => 0, _ => s.busy },
             // first sample lands mid start bit
-            baud: mux(start, CLKS / 2, mux(tick, CLKS - 1, s.baud - 1)),
-            bit: mux(start, 0, mux(tick, s.bit + 1, s.bit)),
+            baud: when! { start => CLKS / 2, tick => CLKS - 1, _ => s.baud - 1 },
+            bit: when! { start => 0, tick => s.bit + 1, _ => s.bit },
             // LSB first: shift in at the top
             shift: mux(tick & data_bit, rx.concat(s.shift.bits::<7>(7, 1)), s.shift),
         }
@@ -68,14 +68,14 @@ pub fn uart_tx<D: Domain, const CLKS: u64>(spec: &RegSpec<D>, input: Stream<8, D
         let one: Signal<1, D> = constant(1);
         let framed: Signal<9, D> = one.concat(input.data);
         TxState {
-            busy: mux(load, 1, mux(tick & last, 0, s.busy)),
+            busy: when! { load => 1, tick & last => 0, _ => s.busy },
             baud: mux(load | tick, CLKS - 1, s.baud - 1),
-            bit: mux(load, 0, mux(tick, s.bit + 1, s.bit)),
-            frame: mux(
-                load,
-                framed.concat(constant::<1, D>(0)),
-                mux(tick, one.concat(s.frame.bits::<9>(9, 1)), s.frame),
-            ),
+            bit: when! { load => 0, tick => s.bit + 1, _ => s.bit },
+            frame: when! {
+                load => framed.concat(constant::<1, D>(0)),
+                tick => one.concat(s.frame.bits::<9>(9, 1)),
+                _ => s.frame,
+            },
         }
     });
     TxOut {

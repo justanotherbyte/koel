@@ -16,7 +16,7 @@ pub fn spi(clk: Clock, rst: Reset, start: Signal<1>, data: Signal<8>) -> SpiOut 
     let p = phase.q();
     let idle = p.eq(0);
     let load = idle & start;
-    let next = mux(idle, start.zext::<5>(), mux(p.eq(16), 0, p + 1));
+    let next = when! { idle => start.zext::<5>(), p.eq(16) => 0, _ => p + 1 };
     phase.assign(next);
 
     // Register the pins so counter transitions cannot glitch either output.

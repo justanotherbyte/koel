@@ -317,6 +317,24 @@ pub struct SelectDuplicateKey;
 /// ```
 pub struct SelectKeyTooWide;
 
+/// ```compile_fail
+/// use koel::prelude::*;
+///
+/// fn pick(a: Signal<1>, b: Signal<1>, x: Signal<8>) -> Signal<8> {
+///     when! { a => x, b => 0 }
+/// }
+/// ```
+pub struct WhenWithoutDefault;
+
+/// ```compile_fail
+/// use koel::prelude::*;
+///
+/// fn pick(a: Signal<1>, b: Signal<1>, x: Signal<8>) -> Signal<8> {
+///     when! { a => x, _ => 0, b => 1 }
+/// }
+/// ```
+pub struct WhenArmAfterDefault;
+
 /// ```compile_fail,E0080
 /// use koel::prelude::*;
 ///

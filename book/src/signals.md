@@ -141,9 +141,24 @@ let capped = mux(count.lt(10), count, 10);
 let code: Signal<8> = mux(valid, 1, 0);
 ```
 
+## When
+
+For several conditions in priority order, `when!` takes the first true one, like an `if / else if / else` chain:
+
+```rust
+let next = when! {
+    clear => 0,
+    load => data,
+    count.lt(10) => count + 1,
+    _ => count,
+};
+```
+
+It builds the same hardware as `mux(clear, 0, mux(load, data, mux(count.lt(10), count + 1, count)))`. Values can be anything a `mux` branch takes. The `_` arm is required and comes last. Koel doesn't rewrite `==` and `<` inside a macro, so write conditions with `.eq` and `.lt`.
+
 ## Select
 
-For more than two choices, `select!` maps each value of an index signal to an output:
+To choose by value instead of by condition, `select!` maps each value of an index signal to an output:
 
 ```rust
 let y: Signal<8> = select!(op {
@@ -186,7 +201,7 @@ state.assign_fb(|s| mux(go, State::next(s), s));
 
 It follows the order of declaration, not the discriminants.
 
-Both branches of a `mux` can be variants. Inside a `select!` arm or another `mux`, Rust takes the width from the other arms. Otherwise, give the result a signal type:
+Both branches of a `mux` can be variants. Inside a `when!` or `select!` arm or another `mux`, Rust takes the width from the other arms. Otherwise, give the result a signal type:
 
 ```rust
 let next: Signal<{ State::WIDTH }> = mux(go, State::Busy, State::Idle);
