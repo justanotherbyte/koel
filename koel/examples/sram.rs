@@ -14,7 +14,7 @@ koel::extern_module! {
 #[koel::module]
 pub fn sram(clk: Clock, we: Signal<1>, addr: Signal<5>, din: Signal<8>) -> Signal<8> {
     let bank = addr.bit(4);
-    let low = addr.bits::<4>(3, 0);
+    let low = addr.bits(3, 0);
     let b0 = sync_ram::instance(
         clk,
         sync_ram::Inputs {

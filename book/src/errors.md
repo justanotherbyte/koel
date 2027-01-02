@@ -1,22 +1,33 @@
 # Compile-time and elaboration checks
 
-Suppose you want the low byte of a 16-bit word. Both of these functions contain a width mistake. Only one will get past `cargo check`.
+Suppose you want one byte of a 16-bit word. Both of these functions contain a width mistake. Only one will get past `cargo check`.
 
 ```rust
 #[koel::module]
 fn first(word: Signal<16>) -> Signal<8> {
-    word
+    word.bits(8, 0)
 }
 
 #[koel::module]
-fn second(word: Signal<16>) -> Signal<8> {
-    word.bits(8, 0)
+fn second<const LO: usize>(word: Signal<16>) -> Signal<8> {
+    word.bits(LO + 8, LO)
 }
 ```
 
-In `first`, Rust sees a 16-bit return value where the signature promises eight bits. In `second`, Rust infers an eight-bit result for `bits` from the return type. The indices are ordinary Rust values. Koel sees them when you run `second::circuit()` and discovers that the inclusive range 8 down to 0 selects **nine** bits.
+The inclusive range 8 down to 0 selects **nine** bits. In `first`, both bounds are integer literals, so `#[koel::module]` gives the slice the type `Signal<9>`. Rust rejects it where the signature promises eight bits:
 
-The fix for both is `word.bits(7, 0)`. The difference matters when you test a generator. Compiling the generator checks its Rust types. Elaborating it checks the particular hardware you asked it to build.
+```text
+error[E0308]: mismatched types
+  |
+2 | fn first(word: Signal<16>) -> Signal<8> {
+  |                               --------- expected `koel::Signal<8>` because of return type
+3 |     word.bits(8, 0)
+  |          ^^^^ expected `8`, found `9`
+```
+
+In `second`, the bounds are ordinary Rust values. Rust infers an eight-bit result for `bits` from the return type. Koel sees the bounds when you run `second::circuit::<0>()` and reports the mismatch then.
+
+The fixes are `word.bits(7, 0)` and `word.bits(LO + 7, LO)`. The difference matters when you test a generator. Compiling the generator checks its Rust types. Elaborating it checks the particular hardware you asked it to build.
 
 ## What the types tell you
 

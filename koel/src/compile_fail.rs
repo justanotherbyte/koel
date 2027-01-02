@@ -71,6 +71,31 @@ pub struct ComparisonWidth;
 /// ```compile_fail,E0308
 /// use koel::prelude::*;
 ///
+/// #[koel::module]
+/// fn low(w: Signal<16>) -> Signal<8> {
+///     let x: Signal<8> = w.bits(8, 0);
+///     x
+/// }
+///
+/// fn main() {}
+/// ```
+pub struct BitsWidth;
+
+/// ```compile_fail,E0277
+/// use koel::prelude::*;
+///
+/// #[koel::module]
+/// fn low(w: Signal<16>) -> Signal<1> {
+///     w.bits(0, 7) == 0
+/// }
+///
+/// fn main() {}
+/// ```
+pub struct BitsReversed;
+
+/// ```compile_fail,E0308
+/// use koel::prelude::*;
+///
 /// #[derive(Domain)]
 /// struct Slow;
 ///
