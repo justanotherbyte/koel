@@ -14,7 +14,7 @@ mod sram_ex;
 use std::process::Command;
 
 use koel::Circuit;
-use koel::formal::{Formal, Mode, Ric3, Verdict, btor2, props};
+use koel::formal::{Formal, KInduction, Mode, Ric3, Verdict, btor2, props};
 use koel::prelude::*;
 
 /// Parse and randomly simulate the model with `btorsim` if it is installed.
@@ -542,4 +542,55 @@ fn peek_rejects_a_name_hidden_by_sharing() {
         inner(a, b);
         f.peek::<1>("both");
     });
+}
+
+/// Counts 0 to 9 and wraps, but only when a free enable is high.
+fn digit(f: &mut Formal<KInduction>) -> Signal<4> {
+    let en: Signal<1> = f.any();
+    reg_fb(&f.spec(), |q: Signal<4>| {
+        mux(en, mux(q.eq(9), constant(0), q + 1), q)
+    })
+}
+
+#[koel::formal(fifo_ex::fifo::<8>, prove, checker = KInduction)]
+fn fifo_proves_by_induction() {}
+
+// True, but 11 steps to 12 and the enable can hold 11 for any number of cycles.
+#[koel::formal(prove)]
+#[should_panic(expected = "not inductive within 20 cycles, but none fails in the first 20 cycles")]
+fn unreachable_state_is_not_inductive(f: &mut Formal<KInduction>) {
+    let n = digit(f);
+    props(&f.spec()).assert("not_twelve", n.ne(12));
+}
+
+#[koel::formal(prove)]
+fn stronger_assert_makes_it_inductive(f: &mut Formal<KInduction>) {
+    let n = digit(f);
+    let p = props(&f.spec());
+    p.assert("inv_digit", n.le(9));
+    p.assert("not_twelve", n.ne(12));
+}
+
+#[koel::formal(prove)]
+#[should_panic(expected = "`not_five` fails after 6 cycles; counterexample in")]
+fn induction_gives_a_counterexample(f: &mut Formal<KInduction>) {
+    let n = digit(f);
+    props(&f.spec()).assert("not_five", n.ne(5));
+}
+
+// Nothing to check counts as proven, as it does with `Ric3`.
+#[koel::formal(prove)]
+fn induction_with_nothing_to_check(f: &mut Formal<KInduction>) {
+    let n = digit(f);
+    props(&f.spec()).cover("nine", n.eq(9));
+}
+
+#[test]
+fn checker_crash_is_an_error() {
+    use koel::formal::Checker;
+    let dir = tempfile::tempdir().unwrap();
+    let model = dir.path().join("model.btor2");
+    std::fs::write(&model, "not btor2\n").unwrap();
+    let err = KInduction::run(&model, &Mode::Prove).unwrap_err();
+    assert!(err.to_string().contains("`rIC3` failed"), "{err}");
 }

@@ -25,7 +25,7 @@ pub mod witness;
 
 pub use checker::{Checker, Mode, RawResult, Verdict, check, cover_names};
 pub use harness::{Formal, run, run_harness};
-pub use ric3::Ric3;
+pub use ric3::{KInduction, Ric3};
 pub use temporal::{changed, fell, implies, past, past_valid, rose, stable};
 pub use witness::Trace;
 

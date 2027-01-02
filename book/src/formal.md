@@ -43,6 +43,41 @@ The empty bodies are intentional. The attribute elaborates the eight-bit FIFO an
 
 A missed cover might need a longer run. An inconclusive checker result also fails the test. Read the failure message before treating either as a design bug.
 
+## Pick a checker
+
+Proofs run on one of two rIC3 engines. Bounded checks and covers always use `Ric3`.
+
+| Checker | Use it when | If it can't prove the asserts |
+| --- | --- | --- |
+| `Ric3`, the default | You want a proof without writing helper asserts. Start here. | It can run for minutes or never finish on a deep datapath. |
+| `KInduction` | `Ric3` doesn't finish, and you can describe how the registers relate. | It stops after 20 cycles and says the asserts are not inductive. |
+
+```rust
+use koel::formal::{Formal, KInduction, props};
+
+#[koel::formal(fifo_ex::fifo::<8>, prove, checker = KInduction)]
+fn fifo_proves_by_induction() {}
+
+#[koel::formal(prove)]
+fn digit_skips_twelve(f: &mut Formal<KInduction>) {
+    let en: Signal<1> = f.any();
+    let n = reg_fb(&f.spec(), |q: Signal<4>| {
+        mux(en, mux(q.eq(9), constant(0), q + 1), q)
+    });
+    let p = props(&f.spec());
+    p.assert("inv_digit", n.le(9));
+    p.assert("not_twelve", n.ne(12));
+}
+```
+
+`KInduction` starts from **any** state where the asserts have held for a few cycles, including states the design never reaches. Remove `inv_digit` and it can start at 11, wait there, then step to 12. The test then fails with this message, although `not_twelve` is true.
+
+```text
+the asserts are not inductive within 20 cycles, but none fails in the first 20 cycles
+```
+
+Add an assert that rules out the unreachable states, as `inv_digit` does. Koel proves it along with the others, so a wrong one can't hide a bug. If it fails within 20 cycles you get a counterexample. If you suspect a failure after that, look for it with `Ric3` and a larger `bmc = N`.
+
 ## Know the starting state
 
 One model step represents one rising edge. Registers with resets start at their reset values. Other registers can start at any value. Reset remains a free input, so it can recur during the proof. Koel skips a property on cycles when its own reset is asserted.
