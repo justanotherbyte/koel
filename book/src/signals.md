@@ -64,7 +64,7 @@ Logical shifts take a `usize` count fixed during elaboration. Both `q << 1` and 
 
 ## Comparisons
 
-Inside `#[koel::module]`, compare signals with `==`, `!=`, `<`, `<=`, `>` and `>=`. Either side can be an integer. Ordering is unsigned. The result is a one-bit signal in the same clock domain.
+Inside `#[koel::module]` and `#[koel::formal]` harnesses, compare signals with `==`, `!=`, `<`, `<=`, `>` and `>=`. Either side can be an integer. Ordering is unsigned. The result is a one-bit signal in the same clock domain.
 
 ```rust
 #[koel::module]

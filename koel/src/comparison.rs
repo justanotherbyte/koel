@@ -1,4 +1,4 @@
-//! Method lookup for comparisons inside #[koel::module].
+//! Method lookup for comparisons inside #[koel::module] and #[koel::formal].
 use crate::{Domain, Operand, Signal};
 
 /// Borrow both operands in source order, just like Rust comparisons.

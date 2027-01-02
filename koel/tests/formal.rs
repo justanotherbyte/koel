@@ -272,7 +272,7 @@ fn fifo_in_a_harness(f: &mut Formal<Ric3>) {
     let p = props(&f.spec());
     p.assume("push_only_with_room", !(q.full & push));
     p.assume("pop_only_with_data", !(q.empty & pop));
-    p.assert("full_is_four", q.full.eq(q.count.eq(4)));
+    p.assert("full_is_four", q.full == (q.count == 4));
 }
 
 #[koel::formal(bmc = 10)]
@@ -373,4 +373,21 @@ fn past_without_past_valid_fails(f: &mut Formal<Ric3>) {
     let spec = f.spec();
     let count = counter_ex::counter(f.clock(), f.reset(), koel::constant(1));
     props(&spec).assert("steps", count.eq(past(&spec, count) + 1));
+}
+
+#[koel::formal(prove)]
+fn operators_in_a_harness(f: &mut Formal<Ric3>) {
+    let (a, b): (Signal<4>, Signal<4>) = (f.any(), f.any());
+    let p = props(&f.spec());
+    for k in 0..2 {
+        // `k < 1` stays a Rust bool.
+        let x = if k < 1 { a } else { b };
+        p.assert(&format!("literal_{k}"), (x < 3) == x.lt(3));
+    }
+    p.assert("eq", (a == b).eq(a.eq(b)));
+    p.assert("ne", (a != b).eq(a.ne(b)));
+    p.assert("lt", (a < b).eq(a.lt(b)));
+    p.assert("le", (a <= b).eq(a.le(b)));
+    p.assert("gt", (a > b).eq(a.gt(b)));
+    p.assert("ge", (a >= b).eq(a.ge(b)));
 }
