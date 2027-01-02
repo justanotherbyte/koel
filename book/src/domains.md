@@ -47,6 +47,32 @@ Input pins with no clock (buttons, UART RX) use the `Async` marker. `Async` is n
 
 `unsafe { assume_domain(s) }` relabels a signal without a synchroniser. Use it for signals that are static while the other domain reads them, such as configuration registers. It is `unsafe` so every unchecked crossing shows up in `grep unsafe`.
 
+## Clocks from a PLL
+
+`extern_module!` takes output clocks in the same `clocks` list as input clocks. yosys reads each port's direction from the Verilog:
+
+```rust
+koel::extern_module! {
+    mod pll {
+        files: ["ip/pll.v"],
+        module: "pll",
+        clocks: [clk_in, clk_fast],
+    }
+}
+
+let pll = pll::instance(clk, pll::Inputs { rst });
+let clk_fast: Clock<Fast> = pll.clk_fast;
+let fast = RegSpec::new(clk_fast); // RegSpec<Fast>
+```
+
+Each output clock has its own domain, and the other outputs stay in the domain of the inputs. Write the clock's type as above. Without it, Rust infers the domain from the first signal you use with the clock, as it does for `input("clk")`, so a register that reads a `Sys` signal puts the clock in `Sys`.
+
+A clock buffer's output is the same clock as its input, so give it the same domain: `let clk: Clock = buffer.clk_out;`.
+
+If you don't use one of the listed output clocks, Rust has nothing to infer its domain from and asks for a type. Leave that clock out of `clocks`, or name every domain at once: `let pll: pll::Outputs<Sys, Fast> = pll::instance(clk, pll::Inputs { rst });`.
+
+In simulation, `step` and `tick` drive only input clocks. The module's Verilog has to produce the edges of its output clocks.
+
 ## Bundles and streams
 
 `#[derive(Bundle)]` on a struct of signals lets `reg`, `reg_fb` and `mux` treat it as one value. A bundle with fields in domain `Eth` cannot be registered on a `Sys` clock.

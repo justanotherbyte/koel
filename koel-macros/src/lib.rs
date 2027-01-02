@@ -917,8 +917,12 @@ pub fn derive_domain(item: TokenStream) -> TokenStream {
 /// At compile time, yosys reads `files` (relative to the crate's `Cargo.toml`)
 /// with `defines` set and lists `module`'s ports, with parameters at their
 /// defaults. The macro generates `Inputs` (every input and inout except `clocks`),
-/// `Outputs`, and `instance(clocks.., inputs) -> Outputs`. All ports share one
-/// clock domain, except that the inouts share their own, which may be `Async`.
+/// `Outputs`, and `instance(clocks.., inputs) -> Outputs`. Input clocks
+/// and data ports share one clock domain. The inouts share their own, which may be `Async`.
+///
+/// `clocks` lists 1-bit inputs and outputs. An output clock, such as a PLL's, is a
+/// `Clock` field of `Outputs` in a domain of its own. Name that domain where you
+/// take the clock: `let fast: Clock<Fast> = pll.clk_out;`.
 ///
 /// Generated Verilog holds a plain instance of `module` and no definition, so
 /// synthesis picks up the real cell. Simulators also read `files`, with

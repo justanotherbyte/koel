@@ -44,14 +44,21 @@ pub fn emit_cover(circuit: &Circuit, cover: &str) -> Btor2 {
 /// The only clock of `circuit`, or `None` if nothing is clocked.
 ///
 /// # Panics
-/// Panics if registers, memories and properties use more than one clock.
+/// Panics on an extern module, or if registers, memories and properties use more than one clock.
 pub(crate) fn single_clock(circuit: &Circuit) -> Option<NodeId> {
     let mut clocks: Vec<NodeId> = circuit
         .order
         .iter()
         .map(|&id| circuit.node(id))
-        // `emit` rejects extern modules by name, which says more than a clock count.
-        .filter(|n| !matches!(n.op, Op::Instance { .. }))
+        // Comes before the clock count, because the module's name says more.
+        .inspect(|n| {
+            if let Op::Instance { module, .. } = &n.op {
+                panic!(
+                    "koel: formal checks can't model extern module `{module}` in `{}`",
+                    circuit.name
+                )
+            }
+        })
         .flat_map(|n| n.facts().clocks)
         .collect();
     clocks.sort();
@@ -289,11 +296,9 @@ impl<'a> Emitter<'a> {
                     let args = [arg(&self, 0), arg(&self, 1)];
                     self.op("read", w, &args)
                 }
-                Op::Instance { module, .. } => panic!(
-                    "koel: formal checks can't model extern module `{module}` in `{}`",
-                    c.name
-                ),
-                Op::InstanceOut(_) => unreachable!("its instance comes first"),
+                Op::Instance { .. } | Op::InstanceOut(_) => {
+                    unreachable!("`single_clock` rejects extern modules")
+                }
                 Op::Property { .. } => {
                     self.property(id, cover);
                     continue;
