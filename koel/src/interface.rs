@@ -16,27 +16,42 @@ use crate::submodule::Submodule;
 )]
 pub trait Interface: crate::pins::Shaped {
     /// Drive one output port per signal. `prefix` is the port name the
-    /// caller gave, or `None` for a bare module return.
+    /// caller gave, or empty for a bare module return.
     #[doc(hidden)]
-    fn output_ports(self, prefix: Option<&str>);
+    fn output_ports(self, prefix: &str);
     /// Read back the ports `output_ports` drives, from an instance of the module.
     #[doc(hidden)]
-    fn from_submodule(prefix: Option<&str>, instance: &Submodule) -> Self;
+    fn from_submodule(prefix: &str, instance: &Submodule) -> Self;
 }
 
 impl<const W: usize, D> Interface for Signal<W, D> {
-    fn output_ports(self, prefix: Option<&str>) {
-        output(prefix.unwrap_or("out"), self);
+    fn output_ports(self, prefix: &str) {
+        output(or_out(prefix), self);
     }
-    fn from_submodule(prefix: Option<&str>, instance: &Submodule) -> Self {
+    fn from_submodule(prefix: &str, instance: &Submodule) -> Self {
         Signal::from_raw(instance.output(prefix, W))
     }
 }
 
-/// `prefix_field`, or `field` alone when there is no prefix.
-pub fn port_name(prefix: Option<&str>, field: &str) -> String {
-    match prefix {
-        Some(p) => format!("{p}_{field}"),
-        None => field.to_owned(),
+/// The text between `prefix` and `field` in a port name: `bus_d`, `led`, or `out_0`,
+/// where the field of a bare tuple struct needs `out` to be a valid identifier.
+/// Returns only that text because the pin check runs in a constant, which can't allocate.
+pub(crate) const fn joint(prefix: &str, field: &str) -> &'static str {
+    if !prefix.is_empty() {
+        "_"
+    } else if !field.is_empty() && field.as_bytes()[0].is_ascii_digit() {
+        "out_"
+    } else {
+        ""
     }
+}
+
+/// A bare `Signal` return is the port `out`.
+pub(crate) const fn or_out(name: &str) -> &str {
+    if name.is_empty() { "out" } else { name }
+}
+
+/// The name of port `field` inside `prefix`, which is empty for a bare module return.
+pub fn port_name(prefix: &str, field: &str) -> String {
+    format!("{prefix}{}{field}", joint(prefix, field))
 }

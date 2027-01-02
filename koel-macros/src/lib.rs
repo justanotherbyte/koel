@@ -127,7 +127,7 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
         }
     });
 
-    let names = match explicit {
+    let names: Vec<String> = match explicit {
         Some(names) if names.len() != n_out => {
             return Err(Error::new_spanned(
                 &f.sig.output,
@@ -137,32 +137,20 @@ fn expand(attr: TokenStream2, f: &mut ItemFn) -> syn::Result<TokenStream2> {
                 ),
             ));
         }
-        Some(names) => names.into_iter().map(Some).collect(),
-        // A bare return: a signal is `out`, a struct's fields keep their own names.
-        None if tuple_len.is_none() => vec![None],
+        Some(names) => names,
+        // A bare return has no name: a signal is `out`, a struct's fields get no prefix.
+        None if tuple_len.is_none() => vec![String::new()],
         None if n_out == 0 => Vec::new(),
-        None => tail_names(f, n_out)?.into_iter().map(Some).collect(),
+        None => tail_names(f, n_out)?,
     };
-    // A bare return has no name, so its ports get no prefix.
-    let port_names: Vec<String> = params
-        .iter()
-        .map(|p| p.unraw().to_string())
-        .chain(names.iter().map(|n| n.clone().unwrap_or_default()))
-        .collect();
-    let names: Vec<TokenStream2> = names
-        .iter()
-        .map(|n| match n {
-            Some(s) => quote!(::core::option::Option::Some(#s)),
-            None => quote!(::core::option::Option::None),
-        })
-        .collect();
+    let param_names: Vec<String> = params.iter().map(|p| p.unraw().to_string()).collect();
+    let port_names = param_names.iter().chain(&names);
 
     comparisons::Comparisons.visit_block_mut(&mut f.block);
     NameLets.visit_block_mut(&mut f.block);
 
     let fname = f.sig.ident.clone();
     let fname_str = fname.unraw().to_string();
-    let param_names: Vec<String> = params.iter().map(|p| p.unraw().to_string()).collect();
     let (_, ty_g, _) = f.sig.generics.split_for_impl();
     let turbofish = ty_g.as_turbofish();
     let instance_outs = quote!(#(::koel::Interface::from_submodule(#names, &__koel_instance)),*);
@@ -700,20 +688,6 @@ fn derive_interface_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> 
             syn::Member::Unnamed(i) => i.index.to_string(),
         })
         .collect();
-    let out_names: Vec<_> = members
-        .iter()
-        .zip(&fields)
-        .map(|(m, f)| {
-            // A tuple field with no prefix gets `out_0`, so the port name is a valid identifier.
-            let prefix = match m {
-                syn::Member::Named(_) => quote!(prefix),
-                syn::Member::Unnamed(_) => {
-                    quote!(::core::option::Option::Some(prefix.unwrap_or("out")))
-                }
-            };
-            quote!(::core::option::Option::Some(&::koel::__private::port_name(#prefix, #f)))
-        })
-        .collect();
     let tys: Vec<_> = data.fields.iter().map(|f| &f.ty).collect();
     Ok(quote! {
         impl #impl_g ::koel::__private::Shaped for #name #ty_g #shape_where {
@@ -725,16 +699,19 @@ fn derive_interface_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> 
         }
 
         impl #impl_g ::koel::Interface for #name #ty_g #out_where {
-            fn output_ports(self, prefix: ::core::option::Option<&str>) {
-                #(::koel::Interface::output_ports(self.#members, #out_names);)*
+            fn output_ports(self, prefix: &str) {
+                #(::koel::Interface::output_ports(
+                    self.#members,
+                    &::koel::__private::port_name(prefix, #fields),
+                );)*
             }
 
-            fn from_submodule(
-                prefix: ::core::option::Option<&str>,
-                instance: &::koel::__private::Submodule,
-            ) -> Self {
+            fn from_submodule(prefix: &str, instance: &::koel::__private::Submodule) -> Self {
                 Self {
-                    #(#members: <#tys as ::koel::Interface>::from_submodule(#out_names, instance),)*
+                    #(#members: <#tys as ::koel::Interface>::from_submodule(
+                        &::koel::__private::port_name(prefix, #fields),
+                        instance,
+                    ),)*
                 }
             }
         }
@@ -743,7 +720,7 @@ fn derive_interface_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> 
             fn input(name: &str) -> Self {
                 Self {
                     #(#members: <#tys as ::koel::Port>::input(
-                        &::koel::__private::port_name(::core::option::Option::Some(name), #fields),
+                        &::koel::__private::port_name(name, #fields),
                     ),)*
                 }
             }
@@ -755,7 +732,7 @@ fn derive_interface_impl(input: &syn::DeriveInput) -> syn::Result<TokenStream2> 
             ) {
                 #(::koel::Port::connect(
                     &self.#members,
-                    &::koel::__private::port_name(::core::option::Option::Some(name), #fields),
+                    &::koel::__private::port_name(name, #fields),
                     out,
                 );)*
             }
