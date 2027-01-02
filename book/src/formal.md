@@ -80,7 +80,7 @@ Add an assert that rules out the unreachable states, as `inv_digit` does. Koel p
 
 ## Know the starting state
 
-One model step represents one rising edge. Registers with resets start at their reset values. Other registers can start at any value. Reset remains a free input, so it can recur during the proof. Koel skips a property on cycles when its own reset is asserted.
+One model step represents one rising edge. Registers with resets start at their reset values. An async reset also changes a register's output on the cycle it is high. Other registers can start at any value. Reset remains a free input, so it can recur during the proof. Koel skips a property on cycles when its own reset is asserted.
 
 For a rule about two consecutive cycles, guard the first sample. For example, this extra assertion belongs just after the FIFO’s other properties.
 

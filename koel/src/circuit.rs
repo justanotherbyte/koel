@@ -29,10 +29,11 @@ impl Circuit {
         modules
     }
 
-    /// Reject combinational loops even in dead nodes. A submodule instance keeps all its
-    /// logic alive, and hides any loop through it from the circuit that holds it.
-    pub(crate) fn check_all_loops(&self) {
-        topo_sort(&self.nodes, &vec![true; self.nodes.len()]);
+    /// Reject combinational loops and glitching async resets even in dead nodes. A submodule
+    /// instance keeps all its logic alive, and hides both from the circuit that holds it.
+    pub(crate) fn check_dead_nodes(&self) {
+        let order = topo_sort(&self.nodes, &vec![true; self.nodes.len()]);
+        check_async_resets(&self.nodes, &order);
     }
 
     fn check(name: &str, mut nodes: Vec<Node>) -> Circuit {
@@ -41,6 +42,7 @@ impl Circuit {
         check_property_names(&mut nodes);
         let live = live_nodes(&nodes);
         let order = topo_sort(&nodes, &live);
+        check_async_resets(&nodes, &order);
         let names = unique_names(&nodes, &order);
         Circuit {
             name: name.into(),
@@ -124,8 +126,38 @@ fn live_nodes(nodes: &[Node]) -> Vec<bool> {
     live
 }
 
+/// An async reset acts on any glitch, so only a pin, a register or an extern module
+/// may drive it, directly or inverted. Call after `topo_sort`, which rejects wire loops.
+fn check_async_resets(nodes: &[Node], order: &[NodeId]) {
+    for &id in order {
+        let Op::Reg {
+            reset: Some(mut source),
+            async_reset: true,
+            ..
+        } = nodes[id.0].op
+        else {
+            continue;
+        };
+        while let Op::Wire | Op::Not | Op::Select { .. } = nodes[source.0].op {
+            source = nodes[source.0].inputs[0];
+        }
+        let driver = &nodes[source.0];
+        assert!(
+            matches!(
+                driver.op,
+                Op::Input(_) | Op::Inout(_) | Op::Const(_) | Op::Reg { .. } | Op::InstanceOut(_)
+            ),
+            "koel: the async reset of register {} comes from logic, {}, which can glitch; \
+             register it first",
+            nodes[id.0].describe(id),
+            driver.describe(source)
+        );
+    }
+}
+
 /// Iterative DFS topological sort. Register inputs and memory writes are
-/// clocked dependencies. Panics on a combinational loop.
+/// clocked dependencies, but an async reset reaches the register's output at once.
+/// Panics on a combinational loop.
 fn topo_sort(nodes: &[Node], live: &[bool]) -> Vec<NodeId> {
     #[derive(Clone, Copy, PartialEq)]
     enum State {
@@ -133,9 +165,14 @@ fn topo_sort(nodes: &[Node], live: &[bool]) -> Vec<NodeId> {
         Open,
         Done,
     }
-    let comb_inputs = |id: NodeId| match nodes[id.0].facts().registered {
-        true => &[][..],
-        false => &nodes[id.0].inputs[..],
+    let comb_inputs = |id: NodeId| match &nodes[id.0].op {
+        Op::Reg {
+            reset,
+            async_reset: true,
+            ..
+        } => reset.as_slice(),
+        _ if nodes[id.0].facts().registered => &[],
+        _ => &nodes[id.0].inputs[..],
     };
     let mut state = vec![State::New; nodes.len()];
     let mut order = Vec::new();

@@ -54,8 +54,8 @@ impl Dialect {
         let mut instances = Vec::new();
         // Port connections of each instance. Its outputs drive the `InstanceOut` nets.
         let mut conns: BTreeMap<NodeId, Vec<String>> = BTreeMap::new();
-        // One always block per (clock, reset) pair.
-        let mut blocks: BTreeMap<(NodeId, Option<NodeId>), Vec<String>> = BTreeMap::new();
+        // One always block per clock, reset and kind of reset.
+        let mut blocks: BTreeMap<(NodeId, Option<NodeId>, bool), Block> = BTreeMap::new();
 
         for &id in &circuit.order {
             let n = circuit.node(id);
@@ -100,12 +100,14 @@ impl Dialect {
                     }
                     if let Some(clock) = clock {
                         let write = format!("    if ({}) {name}[{}] <= {};", a(0), a(1), a(2));
-                        blocks.entry((*clock, None)).or_default().push(write);
+                        let block = blocks.entry((*clock, None, false)).or_default();
+                        block.clocked.push(write);
                     }
                 }
                 Op::Reg {
                     clock,
                     reset,
+                    async_reset,
                     reset_value,
                     enable,
                     async_reg,
@@ -120,12 +122,17 @@ impl Dialect {
                     if let Some(en) = enable {
                         stmt = format!("if ({}) {stmt}", cx.name(*en));
                     }
+                    let block = blocks.entry((*clock, *reset, *async_reset)).or_default();
                     if let Some(rst) = reset {
-                        let value = literal(n.width, reset_value);
-                        stmt = format!("if ({}) {name} <= {value}; else {stmt}", cx.name(*rst));
+                        let load = format!("{name} <= {};", literal(n.width, reset_value));
+                        if *async_reset {
+                            block.reset.push(format!("      {load}"));
+                            stmt = format!("  {stmt}");
+                        } else {
+                            stmt = format!("if ({}) {load} else {stmt}", cx.name(*rst));
+                        }
                     }
-                    let block = blocks.entry((*clock, *reset)).or_default();
-                    block.push(format!("    {stmt}"));
+                    block.clocked.push(format!("    {stmt}"));
                 }
                 _ => {
                     decls.push(format!("  {};", cx.decl(net, id)));
@@ -154,14 +161,39 @@ impl Dialect {
             let conns = conns[&id].join(",\n    ");
             lines.push(format!("  {instance} (\n    {conns}\n  );"));
         }
-        for ((clock, _), stmts) in blocks {
-            lines.push(format!("  {clocked} @(posedge {}) begin", cx.name(clock)));
-            lines.extend(stmts);
+        for ((clock, reset, async_reset), block) in blocks {
+            let clock = cx.name(clock);
+            match reset {
+                // Synthesis takes an async reset only as one `if` around the whole block.
+                Some(rst) if async_reset => {
+                    let rst = cx.name(rst);
+                    lines.push(format!(
+                        "  {clocked} @(posedge {clock} or posedge {rst}) begin"
+                    ));
+                    lines.push(format!("    if ({rst}) begin"));
+                    lines.extend(block.reset);
+                    lines.push("    end else begin".into());
+                    lines.extend(block.clocked);
+                    lines.push("    end".into());
+                }
+                _ => {
+                    lines.push(format!("  {clocked} @(posedge {clock}) begin"));
+                    lines.extend(block.clocked);
+                }
+            }
             lines.push("  end".into());
         }
         lines.push("endmodule\n".into());
         lines.join("\n")
     }
+}
+
+/// The statements of one always block.
+#[derive(Default)]
+struct Block {
+    /// Loads of the reset values, for an async reset only.
+    reset: Vec<String>,
+    clocked: Vec<String>,
 }
 
 struct Context<'a> {

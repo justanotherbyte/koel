@@ -594,3 +594,25 @@ fn checker_crash_is_an_error() {
     let err = KInduction::run(&model, &Mode::Prove).unwrap_err();
     assert!(err.to_string().contains("`rIC3` failed"), "{err}");
 }
+
+/// Whether a register reads 3 on every cycle its reset is high.
+fn shows_reset_at_once(spec: impl FnOnce(RegSpec, Reset) -> RegSpec) -> Option<Vec<Verdict>> {
+    let c = Circuit::build("t", || {
+        let (free, rst) = (RegSpec::new(input("clk")), input("rst"));
+        let d: Signal<4> = input("d");
+        let q = reg(&spec(free, rst), d).reset_to(3);
+        props(&free).assert("at_once", koel::formal::implies(rst, q.eq(3)));
+    });
+    btorsim(&btor2::emit(&c));
+    ric3(&c, Mode::Prove)
+}
+
+#[test]
+fn async_reset_shows_on_the_same_cycle() {
+    if let Some(v) = shows_reset_at_once(RegSpec::async_reset) {
+        assert!(matches!(v[..], [Verdict::Proven]), "{v:?}");
+    }
+    if let Some(v) = shows_reset_at_once(RegSpec::reset) {
+        assert!(matches!(v[..], [Verdict::Fails { .. }]), "{v:?}");
+    }
+}
