@@ -347,6 +347,7 @@ fn expand_test(mut module: syn::Path, f: ItemFn) -> syn::Result<TokenStream2> {
 /// `fifo::<8>::circuit()` with every input free. A harness takes a parameter
 /// instead: `#[koel::formal(prove)] fn env(f: &mut Formal<Ric3>) { .. }` runs the
 /// body in a fresh circuit and checks its properties with the checker in the type.
+/// Comparisons in the body build hardware, as in [`macro@module`].
 /// The mode is `bmc = N` (the default, with N = 20), `prove` or `cover = N`.
 /// With a module, `checker = C` picks the checker (default `Ric3`).
 #[proc_macro_attribute]
@@ -449,6 +450,7 @@ fn expand_formal(attr: TokenStream2, f: ItemFn) -> syn::Result<TokenStream2> {
             body.attrs.clear();
             body.vis = syn::Visibility::Inherited;
             body.sig.ident = format_ident!("__koel_body");
+            comparisons::Comparisons.visit_block_mut(&mut body.block);
             quote! {
                 #body
                 ::koel::formal::run_harness(::core::stringify!(#name), #mode, #test, __koel_body);
