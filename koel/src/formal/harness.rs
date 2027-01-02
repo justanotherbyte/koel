@@ -3,7 +3,7 @@
 use super::checker::{Checker, Mode, Verdict, check, cover_names};
 use super::witness::Trace;
 use crate::ir::{Op, PropertyKind};
-use crate::{Circuit, Clock, Icarus, RegSpec, Reset, Signal, input, reg_fb};
+use crate::{Circuit, Clock, Icarus, Port, RegSpec, Reset, Signal, input, reg_fb};
 use std::marker::PhantomData;
 use std::path::PathBuf;
 
@@ -46,8 +46,17 @@ impl<C: Checker> Formal<C> {
 
     /// A fresh input, `any_<n>`, free on every cycle.
     pub fn any<const W: usize>(&mut self) -> Signal<W> {
+        self.any_struct()
+    }
+
+    /// A `#[derive(Interface)]` struct with a fresh input for each field, `any_<n>_<field>`.
+    /// Override the fields that matter with `..f.any_struct()`.
+    ///
+    /// Set a clock field to [`clock`](Self::clock), because a model has one clock.
+    /// A struct with an [`Inout`](crate::Inout) field can't be checked.
+    pub fn any_struct<T: Port>(&mut self) -> T {
         self.next += 1;
-        input(&format!("any_{}", self.next))
+        T::input(&format!("any_{}", self.next))
     }
 
     /// A value that is free but stays the same on every cycle, `any_const_<n>`.

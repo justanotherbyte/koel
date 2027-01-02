@@ -75,6 +75,17 @@ fn check_reader(f: &mut Formal<Ric3>) {
 
 Each `f.any()` creates an independent input that can change every cycle. The checker can set `pop = 1` immediately, while the FIFO is empty. The assumption about space does nothing to prevent that read.
 
+For a module that takes a `#[derive(Interface)]` struct, `f.any_struct()` makes an input for every field. List only the fields you want to control. Here `DriverIn` has other fields, such as `pin`, and a new one needs no change to the harness.
+
+```rust
+let i = DriverIn {
+    start: start & !busy,
+    ..f.any_struct()
+};
+```
+
+A counterexample names these inputs after their fields, such as `any_3_pin`. If the struct has a `Clock` field, set it to `f.clock()`. A struct with an `Inout` field can't be checked.
+
 Run the repository’s regression test to see the failure. It uses `#[should_panic]`, so Cargo reports success when the expected counterexample appears.
 
 ```sh
