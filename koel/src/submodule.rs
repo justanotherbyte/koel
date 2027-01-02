@@ -1,6 +1,7 @@
 //! Module calls that become instances. `#[koel::module]` generates the calls into here.
 
 use crate::Circuit;
+use crate::interface::or_out;
 use crate::ir::{Op, Raw, with_builder};
 
 /// An instance of a `#[koel::module]` in the module that called it.
@@ -55,11 +56,11 @@ impl Submodule {
 
     /// The output port `name`. A bare return is `out`, and stays unnamed so the
     /// caller's `let` can name it.
-    pub(crate) fn output(&self, name: Option<&str>, width: usize) -> Raw {
+    pub(crate) fn output(&self, name: &str, width: usize) -> Raw {
         with_builder(|b| {
-            let port = name.unwrap_or("out");
+            let port = or_out(name);
             let out = b.push(Op::InstanceOut(port.into()), &[self.instance], width);
-            b.node_mut(out).name = name.map(Into::into);
+            b.node_mut(out).name = (!name.is_empty()).then(|| name.into());
             out
         })
     }

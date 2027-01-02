@@ -7,6 +7,7 @@
 
 use std::fmt;
 
+use crate::interface::{joint, or_out, port_name};
 use crate::ir::Op;
 use crate::{Circuit, Signal};
 
@@ -154,8 +155,7 @@ pub fn pads<P: PinMap>() -> Vec<(String, Pad)> {
             }
             Pads::Group(fields) => {
                 for (field, pads) in fields {
-                    let prefix = (!name.is_empty()).then_some(name);
-                    collect(*pads, &crate::interface::port_name(prefix, field), out);
+                    collect(*pads, &port_name(name, field), out);
                 }
             }
         }
@@ -203,9 +203,9 @@ const fn check_ports(ports: Ports, prefix: Text, pins: Pins) {
         match ports[i].1 {
             Shape::Group(fields) => check_ports(fields, name, pins),
             Shape::Leaf(width) => {
-                let name = name.or_out();
-                let (entries, bits) = count_pins(pins, Text::EMPTY, &name);
-                let port = Text::EMPTY.add("koel: port `").add(name.as_str());
+                let name = or_out(name.as_str());
+                let (entries, bits) = count_pins(pins, Text::EMPTY, name);
+                let port = Text::EMPTY.add("koel: port `").add(name);
                 if entries == 0 {
                     panic!("{}", port.add("` has no pin").as_str());
                 }
@@ -229,7 +229,7 @@ const fn check_pins(pins: Pins, prefix: Text, ports: Ports, all: Pins) {
         match pins[i].1 {
             Pads::Group(fields) => check_pins(fields, name, ports, all),
             Pads::Port(bits) => {
-                if !has_port(ports, Text::EMPTY, &name) {
+                if !has_port(ports, Text::EMPTY, name.as_str()) {
                     let msg = Text::EMPTY.add("koel: the module has no port `");
                     panic!("{}", msg.add(name.as_str()).add("`").as_str());
                 }
@@ -249,13 +249,13 @@ const fn check_pins(pins: Pins, prefix: Text, ports: Ports, all: Pins) {
 }
 
 /// How many entries name the port `want`, and how many pins they hold.
-const fn count_pins(pins: Pins, prefix: Text, want: &Text) -> (usize, usize) {
+const fn count_pins(pins: Pins, prefix: Text, want: &str) -> (usize, usize) {
     let (mut i, mut entries, mut bits) = (0, 0, 0);
     while i < pins.len() {
         let name = prefix.port(pins[i].0);
         let (e, b) = match pins[i].1 {
             Pads::Group(fields) => count_pins(fields, name, want),
-            Pads::Port(pads) if same(name.as_str(), want.as_str()) => (1, pads.len()),
+            Pads::Port(pads) if same(name.as_str(), want) => (1, pads.len()),
             Pads::Port(_) => (0, 0),
         };
         entries += e;
@@ -265,13 +265,13 @@ const fn count_pins(pins: Pins, prefix: Text, want: &Text) -> (usize, usize) {
     (entries, bits)
 }
 
-const fn has_port(ports: Ports, prefix: Text, want: &Text) -> bool {
+const fn has_port(ports: Ports, prefix: Text, want: &str) -> bool {
     let mut i = 0;
     while i < ports.len() {
         let name = prefix.port(ports[i].0);
         let found = match ports[i].1 {
             Shape::Group(fields) => has_port(fields, name, want),
-            Shape::Leaf(_) => same(name.or_out().as_str(), want.as_str()),
+            Shape::Leaf(_) => same(or_out(name.as_str()), want),
         };
         if found {
             return true;
@@ -347,20 +347,9 @@ impl Text {
         text.add("0123456789".split_at(n % 10).1.split_at(1).0)
     }
 
-    /// The name of port `field` inside `self`, by the rules of `Interface::output_ports`.
+    /// [`port_name`] without allocating.
     const fn port(self, field: &str) -> Text {
-        if self.len > 0 {
-            self.add("_").add(field)
-        } else if !field.is_empty() && field.as_bytes()[0].is_ascii_digit() {
-            self.add("out_").add(field)
-        } else {
-            self.add(field)
-        }
-    }
-
-    /// A bare `Signal` return is the port `out`.
-    const fn or_out(self) -> Text {
-        if self.len == 0 { self.add("out") } else { self }
+        self.add(joint(self.as_str(), field)).add(field)
     }
 
     const fn as_str(&self) -> &str {

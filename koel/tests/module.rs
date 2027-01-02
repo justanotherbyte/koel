@@ -286,7 +286,7 @@ fn struct_domains_and_tuple_structs() {
 fn struct_port_clash_rejected() {
     Circuit::build("t", || {
         let lo: Signal<1> = input("lo");
-        koel::Interface::output_ports(Pins { lo, hi: lo }, None);
+        koel::Interface::output_ports(Pins { lo, hi: lo }, "");
     });
 }
 
