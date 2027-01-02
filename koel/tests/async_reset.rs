@@ -106,3 +106,24 @@ fn async_after_sync_rejected() {
 fn sync_after_async_rejected() {
     reset_by(|spec, a, b| reg(&spec.async_reset(a).reset(b), a));
 }
+
+#[koel::module]
+fn either(a: Signal<1>, b: Signal<1>) -> Signal<1> {
+    a | b
+}
+
+#[koel::module]
+fn held(clk: Clock, rst: Reset) -> Signal<1> {
+    reg(&RegSpec::new(clk).async_reset(rst), constant(1))
+}
+
+#[koel::module]
+fn split_logic(clk: Clock, a: Signal<1>, b: Signal<1>) -> Signal<1> {
+    held(clk, either(a, b))
+}
+
+#[test]
+#[should_panic(expected = "comes from logic")]
+fn reset_from_logic_in_another_module_rejected() {
+    split_logic::modules();
+}
