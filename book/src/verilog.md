@@ -50,7 +50,7 @@ For the [cookbook counter](examples/counter.md), Verilog output looks like this.
 1. The port list. Ports keep the names from the function signature.
 2. A `reg` or `wire` declaration per live node.
 3. One `assign` per combinational node, in dependency order.
-4. One `always @(posedge clk)` block per clock and reset pair.
+4. One `always @(posedge clk)` block per clock and reset pair. Registers with an async reset go in an `always @(posedge clk or posedge rst)` block.
 
 ## Names
 

@@ -25,7 +25,8 @@ pub fn past<const W: usize, D: Domain>(spec: &RegSpec<D>, x: Signal<W, D>) -> Si
     reg(&spec.without_reset(), x)
 }
 
-/// 0 on the first cycle and on the cycle after a reset, 1 after that.
+/// 0 on the first cycle and on the cycle after a reset, 1 after that. With an async
+/// reset it is also 0 while the reset is high.
 ///
 /// # Panics
 /// Panics if `spec` has no reset: without one, the register's first value is free.

@@ -43,7 +43,7 @@ fn parity<D: Domain, const W: usize>(x: Signal<W, D>) -> Signal<1, D> { /* ... *
 let valid_sys = sync2(&sys, rx_valid); // Signal<1, Sys>
 ```
 
-Input pins with no clock (buttons, UART RX) use the `Async` marker. `Async` is not a `Domain`, so a `Signal<1, Async>` cannot feed any logic until `sync2` moves it into one.
+Input pins with no clock (buttons, UART RX) use the `Async` marker. `Async` is not a `Domain`, so a `Signal<1, Async>` cannot feed any logic except `!` until `sync2` moves it into one. For a reset pin, use [`sync_release`](registers.md#asynchronous-reset).
 
 `unsafe { assume_domain(s) }` relabels a signal without a synchroniser. Use it for signals that are static while the other domain reads them, such as configuration registers. It is `unsafe` so every unchecked crossing shows up in `grep unsafe`.
 

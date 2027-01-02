@@ -46,10 +46,12 @@ pub enum Op {
     BitSelect,
     Zext,
     Sext,
-    /// inputs: `[d]` once assigned. Synchronous, active-high reset.
+    /// inputs: `[d]` once assigned. Active-high reset.
     Reg {
         clock: NodeId,
         reset: Option<NodeId>,
+        /// The reset acts at once instead of on the clock edge.
+        async_reset: bool,
         reset_value: Bits,
         enable: Option<NodeId>,
         async_reg: bool,

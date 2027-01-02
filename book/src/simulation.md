@@ -79,7 +79,7 @@ assert_eq!(dut.get("sum"), 1);
 
 ## Sequential circuits
 
-Call `step` once per clock cycle. Reset is synchronous, so hold it for one step:
+Call `step` once per clock cycle. Hold a synchronous reset for one step. An [async reset](registers.md#asynchronous-reset) needs only `eval`.
 
 ```rust
 dut.set("rst", 1);

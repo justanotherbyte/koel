@@ -19,7 +19,8 @@ pub enum ClockKind {}
 /// ```
 pub type Clock<D = Sys> = Signal<1, D, ClockKind>;
 
-/// A one-bit signal used as a synchronous, active-high reset in domain `D`.
+/// A one-bit signal used as an active-high reset in domain `D`. [`RegSpec::reset`] and
+/// [`RegSpec::async_reset`] pick how registers react to it.
 ///
 /// ```compile_fail
 /// use koel::prelude::*;
@@ -42,6 +43,7 @@ impl<D: Domain> Port for Clock<D> {
 pub struct RegSpec<D = Sys> {
     clock: Raw,
     reset: Option<Raw>,
+    async_reset: bool,
     _d: PhantomData<fn() -> D>,
 }
 
@@ -52,11 +54,14 @@ impl<D> Clone for RegSpec<D> {
 }
 impl<D> Copy for RegSpec<D> {}
 
+const BOTH_RESETS: &str = "koel: a RegSpec takes either `reset` or `async_reset`, not both";
+
 impl<D: Domain> RegSpec<D> {
     pub fn new(clk: Clock<D>) -> Self {
         RegSpec {
             clock: clk.0,
             reset: None,
+            async_reset: false,
             _d: PhantomData,
         }
     }
@@ -73,9 +78,48 @@ impl<D: Domain> RegSpec<D> {
     /// let rst: Signal = input("rst");
     /// let _ = RegSpec::new(clk).reset(rst);
     /// ```
+    ///
+    /// # Panics
+    /// Panics if the spec already has an async reset.
+    #[track_caller]
     pub fn reset(self, rst: Reset<D>) -> Self {
+        assert!(!self.async_reset, "{BOTH_RESETS}");
         RegSpec {
             reset: Some(rst.0),
+            ..self
+        }
+    }
+
+    /// Load the reset value as soon as `rst` goes high, without a clock edge.
+    ///
+    /// `rst` must fall in step with the clock, so pass a raw pin through
+    /// [`sync_release`](crate::sync_release) first. A glitch on `rst` resets the registers, so
+    /// elaboration panics if `rst` comes from logic other than `!`.
+    ///
+    /// The registers' outputs change when `rst` rises, at any point in the clock cycle.
+    /// Don't feed them to a memory or a register that `rst` doesn't reset.
+    ///
+    /// ```
+    /// use koel::prelude::*;
+    ///
+    /// #[koel::module]
+    /// fn delay(clk: Clock, rst_n: Signal<1, Async>, d: Signal<8>) -> Signal<8> {
+    ///     let rst = sync_release(clk, !rst_n);
+    ///     reg(&RegSpec::new(clk).async_reset(rst), d)
+    /// }
+    ///
+    /// let v = koel::hdl::verilog::emit(&delay::circuit());
+    /// assert!(v.contains("always @(posedge clk or posedge rst_sync_1)"));
+    /// ```
+    ///
+    /// # Panics
+    /// Panics if the spec already has a synchronous reset.
+    #[track_caller]
+    pub fn async_reset(self, rst: Reset<D>) -> Self {
+        assert!(self.reset.is_none() || self.async_reset, "{BOTH_RESETS}");
+        RegSpec {
+            reset: Some(rst.0),
+            async_reset: true,
             ..self
         }
     }
@@ -90,6 +134,7 @@ impl<D> RegSpec<D> {
     pub(crate) fn without_reset(&self) -> Self {
         RegSpec {
             reset: None,
+            async_reset: false,
             ..*self
         }
     }
@@ -104,6 +149,7 @@ pub(crate) fn new_reg<D>(spec: &RegSpec<D>, w: usize, async_reg: bool) -> Raw {
             Op::Reg {
                 clock,
                 reset,
+                async_reset: spec.async_reset,
                 reset_value: Bits::zero(w),
                 enable: None,
                 async_reg,

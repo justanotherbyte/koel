@@ -1,13 +1,13 @@
 //! Code that must not compile. Each doctest checks only that compilation fails,
 //! with the error code where rustc gives one. Message text is not checked.
 
-/// ```compile_fail,E0600
+/// ```compile_fail,E0369
 /// use koel::prelude::*;
 ///
 /// fn main() {
 ///     Circuit::build("t", || {
 ///         let pin: Signal<1, Async> = input("pin");
-///         let _bad = !pin;
+///         let _bad = pin & pin;
 ///     });
 /// }
 /// ```

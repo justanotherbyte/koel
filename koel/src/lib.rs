@@ -61,7 +61,7 @@ mod submodule;
 pub use bits::{Bits, IntoBits};
 pub use bundle::{Bundle, Operand, Stream, mux};
 pub use circuit::Circuit;
-pub use domain::{Async, Domain, Sys, assume_domain, sync2};
+pub use domain::{Async, Domain, Sys, assume_domain, sync_release, sync2};
 pub use inout::Inout;
 pub use interface::Interface;
 pub use koel_macros::{
@@ -200,7 +200,7 @@ pub mod __private {
         name: &str,
         elaborate: fn(),
     ) -> Vec<crate::Circuit> {
-        flat.check_all_loops();
+        flat.check_dead_nodes();
         crate::Circuit::build_split(name, 0, elaborate)
     }
 
@@ -218,7 +218,7 @@ pub mod prelude {
     pub use crate::{
         Async, Bits, Bundle, Circuit, Clock, Domain, Dut, Enum, Icarus, Inout, Interface, Logic,
         Mem, MemReader, Port, Reg, RegSpec, Reset, Signal, Stream, Sys, Verilator, Wire, Wires,
-        cat, constant, input, mux, output, reg, reg_fb, select, sync2, when,
+        cat, constant, input, mux, output, reg, reg_fb, select, sync_release, sync2, when,
     };
 }
 

@@ -2,7 +2,8 @@
 //!
 //! One btor2 step is one rising edge of the circuit's only clock, which does not
 //! appear in the model. A register with a reset starts at its reset value; one
-//! without starts at any value. Reset stays a free input, and every property is
+//! without starts at any value. An async reset also shows in the register's output
+//! on the same step. Reset stays a free input, and every property is
 //! ignored on cycles where its reset is high.
 
 use crate::Bits;
@@ -264,7 +265,10 @@ impl<'a> Emitter<'a> {
                 }
                 Op::Wire => arg(&self, 0),
                 Op::Reg {
-                    reset, reset_value, ..
+                    reset,
+                    async_reset,
+                    reset_value,
+                    ..
                 } => {
                     let s = self.bv(w);
                     // btorsim wants an init value defined before its state.
@@ -274,8 +278,14 @@ impl<'a> Emitter<'a> {
                     if let Some(v) = v {
                         self.line(format_args!("init {s} {q} {v}"));
                     }
-                    storage.push(id);
-                    q
+                    storage.push((id, q));
+                    match (reset, v) {
+                        (Some(rst), Some(v)) if *async_reset => {
+                            let rst = self.id(*rst);
+                            self.op("ite", w, &[rst, v, q])
+                        }
+                        _ => q,
+                    }
                 }
                 Op::Mem {
                     clock: Some(_),
@@ -284,8 +294,9 @@ impl<'a> Emitter<'a> {
                 } => {
                     let s = self.sort(w, *addr_bits);
                     self.out.states.push((name.clone(), true));
-                    storage.push(id);
-                    self.line(format_args!("state {s}{}", symbol(name)))
+                    let q = self.line(format_args!("state {s}{}", symbol(name)));
+                    storage.push((id, q));
+                    q
                 }
                 Op::Mem {
                     clock: None,
@@ -306,17 +317,16 @@ impl<'a> Emitter<'a> {
             };
             self.ids[id.0] = Some(v);
         }
-        for id in storage {
-            self.next_state(id);
+        for (id, state) in storage {
+            self.next_state(id, state);
         }
         self.out.text = self.text;
         self.out
     }
 
-    /// `next` for a register or a clocked memory.
-    fn next_state(&mut self, id: NodeId) {
+    /// `next` for a register or a clocked memory held in `q`.
+    fn next_state(&mut self, id: NodeId, q: usize) {
         let n = self.c.node(id);
-        let q = self.id(id);
         let ins: Vec<usize> = n.inputs.iter().map(|&i| self.id(i)).collect();
         match &n.op {
             Op::Reg {

@@ -1,0 +1,32 @@
+---
+source: koel/tests/async_reset.rs
+expression: "verilog::emit(&regs::circuit())"
+---
+module regs (
+  input wire clk,
+  input wire rst,
+  input wire en,
+  input wire [7:0] d,
+  output wire [7:0] a,
+  output wire [7:0] b,
+  output wire [7:0] c
+);
+  reg [7:0] a_1;
+  reg [7:0] b_1;
+  reg [7:0] c_1;
+  assign a = a_1;
+  assign b = b_1;
+  assign c = c_1;
+  always @(posedge clk) begin
+    if (rst) c_1 <= 8'd0; else c_1 <= d;
+  end
+  always @(posedge clk or posedge rst) begin
+    if (rst) begin
+      a_1 <= 8'd3;
+      b_1 <= 8'd0;
+    end else begin
+      if (en) a_1 <= d;
+      b_1 <= a_1;
+    end
+  end
+endmodule

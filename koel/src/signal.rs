@@ -108,7 +108,8 @@ impl<const W: usize, D: Domain> Shr<usize> for Signal<W, D> {
     }
 }
 
-impl<const W: usize, D: Domain> Not for Signal<W, D> {
+/// Works on [`Async`](crate::Async) pins too, for active-low resets and buttons.
+impl<const W: usize, D> Not for Signal<W, D> {
     type Output = Signal<W, D>;
     fn not(self) -> Self {
         node(Op::Not, &[self.0])
