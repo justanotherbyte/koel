@@ -62,3 +62,19 @@ Reset wins over enable. Calling `.enable` on a signal that is not a register pan
 ## Wires
 
 `Wire::<W>::new()` declares a combinational value to assign later. It is the combinational twin of `Reg::new`. A wire that feeds back into itself without a register in the path is a combinational loop, and elaboration rejects it.
+
+When two modules feed each other, one call needs outputs the other hasn't returned yet. `Wires` declares one wire per signal of a `#[derive(Interface)]` struct:
+
+```rust
+#[derive(Interface)]
+struct Reply {
+    ready: Signal,
+    data: Signal<8>,
+}
+
+let reply = Wires::<Reply>::new();
+let request = client(clk, reply.q());
+reply.assign(server(request));
+```
+
+Each signal keeps its own clock domain. `assign` takes the handle by value, so a second call is a compile error, and elaboration rejects wires you never assign. Koel checks each signal for a combinational loop separately, so here `ready` may depend on `data`.

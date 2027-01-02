@@ -136,6 +136,25 @@ pub struct CrossDomainOp;
 /// ```
 pub struct MemWriteTwice;
 
+/// ```compile_fail,E0382
+/// use koel::prelude::*;
+///
+/// #[derive(Interface, Clone, Copy)]
+/// struct Lane {
+///     data: Signal<4>,
+/// }
+///
+/// fn main() {
+///     Circuit::build("t", || {
+///         let wires = Wires::<Lane>::new();
+///         let lane = Lane { data: input("data") };
+///         wires.assign(lane);
+///         wires.assign(lane);
+///     });
+/// }
+/// ```
+pub struct WiresAssignedTwice;
+
 /// ```compile_fail
 /// use koel::prelude::*;
 ///
