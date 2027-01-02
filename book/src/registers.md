@@ -20,18 +20,18 @@ Build one `RegSpec` and share it between registers in the same clock domain. Lea
 
 ## Asynchronous reset
 
-With `.async_reset(rst)`, registers load their reset values as soon as `rst` goes high, even if the clock is stopped. ASICs and many existing codebases use this style. Pass a raw reset pin through `sync_reset` first:
+With `.async_reset(rst)`, registers load their reset values as soon as `rst` goes high, even if the clock is stopped. ASICs and many existing codebases use this style. Pass a raw reset pin through `sync_release` first:
 
 ```rust
 #[koel::module]
 fn delay(clk: Clock, rst_n: Signal<1, Async>, d: Signal<8>) -> Signal<8> {
-    let rst = sync_reset(clk, !rst_n);
+    let rst = sync_release(clk, !rst_n);
     let spec = RegSpec::new(clk).async_reset(rst);
     reg(&spec, d)
 }
 ```
 
-`sync_reset` is two flops. Its output rises with the pin and falls on the second clock edge after the pin is released, so every register leaves reset on the same edge. Use one `sync_reset` per clock. Koel writes no timing constraint for the path from the pin to these two flops, so exclude it in your XDC or SDC file.
+`sync_release` is two flops. Its output rises with the pin and falls on the second clock edge after the pin is released, so every register leaves reset on the same edge. Use one `sync_release` per clock. Koel writes no timing constraint for the path from the pin to these two flops, so exclude it in your XDC or SDC file.
 
 A glitch on an async reset resets the registers. Elaboration panics if the reset comes from logic such as `a | b`. Register the result first, or use a pin, a register or an extern module's output. `!` is allowed.
 

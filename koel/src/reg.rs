@@ -93,7 +93,7 @@ impl<D: Domain> RegSpec<D> {
     /// Load the reset value as soon as `rst` goes high, without a clock edge.
     ///
     /// `rst` must fall in step with the clock, so pass a raw pin through
-    /// [`sync_reset`](crate::sync_reset) first. A glitch on `rst` resets the registers, so
+    /// [`sync_release`](crate::sync_release) first. A glitch on `rst` resets the registers, so
     /// elaboration panics if `rst` comes from logic other than `!`.
     ///
     /// The registers' outputs change when `rst` rises, at any point in the clock cycle.
@@ -104,7 +104,7 @@ impl<D: Domain> RegSpec<D> {
     ///
     /// #[koel::module]
     /// fn delay(clk: Clock, rst_n: Signal<1, Async>, d: Signal<8>) -> Signal<8> {
-    ///     let rst = sync_reset(clk, !rst_n);
+    ///     let rst = sync_release(clk, !rst_n);
     ///     reg(&RegSpec::new(clk).async_reset(rst), d)
     /// }
     ///

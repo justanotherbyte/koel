@@ -1,4 +1,4 @@
-//! `RegSpec::async_reset` and `sync_reset`.
+//! `RegSpec::async_reset` and `sync_release`.
 use koel::hdl::verilog;
 use koel::prelude::*;
 
@@ -16,10 +16,10 @@ fn async_registers_share_one_if() {
     insta::assert_snapshot!(verilog::emit(&regs::circuit()));
 }
 
-/// Registers reset by an active-low pin through `sync_reset`.
+/// Registers reset by an active-low pin through `sync_release`.
 #[koel::module]
 fn pin(clk: Clock, rst_n: Signal<1, Async>, d: Signal<8>) -> Signal<8> {
-    let rst = sync_reset(clk, !rst_n);
+    let rst = sync_release(clk, !rst_n);
     reg(&RegSpec::new(clk).async_reset(rst), d).reset_to(7)
 }
 

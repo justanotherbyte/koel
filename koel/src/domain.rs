@@ -1,6 +1,6 @@
 //! Clock domains as types. A [`Signal`] carries its domain `D`; binary ops,
 //! `mux` and registers need every operand in the same domain, so a missing
-//! synchroniser is a type error. [`sync2`], [`sync_reset`] and [`assume_domain`] are the only
+//! synchroniser is a type error. [`sync2`], [`sync_release`] and [`assume_domain`] are the only
 //! ways to move a signal to another domain.
 
 use crate::ir::{Raw, with_builder};
@@ -20,7 +20,7 @@ pub trait Domain: 'static {}
 pub struct Sys;
 
 /// Marks input pins with no clock (buttons, UART RX). Not a [`Domain`]:
-/// until [`sync2`] or [`sync_reset`] moves it into one, only `!` works on an `Async` signal.
+/// until [`sync2`] or [`sync_release`] moves it into one, only `!` works on an `Async` signal.
 #[derive(Clone, Copy, Debug)]
 pub struct Async;
 
@@ -36,11 +36,13 @@ pub fn sync2<A, B: Domain>(spec: &RegSpec<B>, s: Signal<1, A>) -> Signal<1, B> {
 ///
 /// The result rises with `rst`, even while the clock is stopped, and falls on the second
 /// rising clock edge after `rst` falls. Use one per clock. Invert an active-low pin
-/// with `sync_reset(clk, !rst_n)`.
+/// with `sync_release(clk, !rst_n)`.
+///
+/// For resets only. The result can rise right at a clock edge, so use [`sync2`] for data.
 ///
 /// Exclude the path from `rst` to these two flops from timing analysis. koel writes no
 /// constraint for it.
-pub fn sync_reset<A, D: Domain>(clk: Clock<D>, rst: Signal<1, A>) -> Reset<D> {
+pub fn sync_release<A, D: Domain>(clk: Clock<D>, rst: Signal<1, A>) -> Reset<D> {
     let spec = RegSpec::new(clk).async_reset(Signal::from_raw(rst.0));
     let flop = |name| {
         let q = Signal::<1, D>::from_raw(new_reg(&spec, 1, true));
