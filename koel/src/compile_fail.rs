@@ -264,6 +264,32 @@ pub struct InterfaceNotRegistered;
 /// ```
 pub struct ClockInterfaceNotOutput;
 
+/// An extern module's output clock has its own domain, apart from the input clock's.
+///
+/// ```compile_fail,E0308
+/// use koel::prelude::*;
+///
+/// #[derive(Domain)]
+/// struct Half;
+///
+/// koel::extern_module! {
+///     mod pll {
+///         files: ["tests/pll.v"],
+///         module: "pll",
+///         clocks: [clk_in, clk_half],
+///     }
+/// }
+///
+/// fn top(clk: Clock, rst: Reset) -> Signal<4, Half> {
+///     let pll = pll::instance(clk, pll::Inputs { rst });
+///     let half: Clock<Half> = pll.clk_half;
+///     reg(&RegSpec::new(half), pll.count)
+/// }
+///
+/// fn main() {}
+/// ```
+pub struct ExternOutputClockHasItsOwnDomain;
+
 /// ```compile_fail,E0080
 /// use koel::prelude::*;
 ///

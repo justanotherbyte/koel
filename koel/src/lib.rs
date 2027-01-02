@@ -125,7 +125,7 @@ pub mod __private {
         s.0
     }
 
-    pub fn signal<const W: usize, D>(r: Raw) -> Signal<W, D> {
+    pub fn signal<const W: usize, D, K>(r: Raw) -> Signal<W, D, K> {
         Signal::from_raw(r)
     }
 

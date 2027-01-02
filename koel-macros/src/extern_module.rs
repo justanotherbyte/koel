@@ -110,9 +110,9 @@ pub fn expand(m: ExternModule) -> syn::Result<TokenStream> {
     for c in &m.clocks {
         let ok = ports
             .iter()
-            .any(|p| *c == p.name && p.direction == Direction::Input && p.width == 1);
+            .any(|p| *c == p.name && p.direction != Direction::Inout && p.width == 1);
         if !ok {
-            let msg = format!("koel: `{module}` has no 1-bit input `{c}`");
+            let msg = format!("koel: `{module}` has no 1-bit input or output `{c}`");
             return Err(Error::new_spanned(c, msg));
         }
     }
@@ -126,16 +126,18 @@ pub fn expand(m: ExternModule) -> syn::Result<TokenStream> {
             })
     };
 
-    let with_direction = |d| {
-        ports
-            .iter()
-            .filter(move |p| p.direction == d && !is_clock(p))
-    };
-    let data_in: Vec<&PortInfo> = with_direction(Direction::Input).collect();
+    let with_direction = |d| ports.iter().filter(move |p| p.direction == d);
+    let data_in: Vec<&PortInfo> = with_direction(Direction::Input)
+        .filter(|p| !is_clock(p))
+        .collect();
     let outs: Vec<&PortInfo> = with_direction(Direction::Output).collect();
     let pads: Vec<&PortInfo> = with_direction(Direction::Inout).collect();
-    let clock_ids = &m.clocks;
-    let clock_names: Vec<String> = clock_ids.iter().map(Ident::to_string).collect();
+    let clock_ids: Vec<&Ident> = m
+        .clocks
+        .iter()
+        .filter(|c| !outs.iter().any(|p| **c == p.name))
+        .collect();
+    let clock_names: Vec<String> = clock_ids.iter().map(|c| c.to_string()).collect();
     let in_ids = data_in
         .iter()
         .map(|p| ident(p))
@@ -161,6 +163,21 @@ pub fn expand(m: ExternModule) -> syn::Result<TokenStream> {
     let out_names: Vec<&str> = outs.iter().map(|p| p.name.as_str()).collect();
     let out_widths: Vec<usize> = outs.iter().map(|p| p.width).collect();
     let out_index = 0..outs.len();
+    // A PLL's output is rarely in step with its input, so each output clock gets its own domain.
+    let mut out_clocks = Vec::new();
+    let out_types: Vec<TokenStream> = outs
+        .iter()
+        .map(|p| {
+            if is_clock(p) {
+                let domain = format_ident!("C{}", out_clocks.len());
+                out_clocks.push(domain.clone());
+                quote!(::koel::Clock<#domain>)
+            } else {
+                let width = p.width;
+                quote!(::koel::Signal<#width, D>)
+            }
+        })
+        .collect();
     let n_clocks = clock_ids.len();
     let inputs = format_ident!("inputs", span = Span::mixed_site());
 
@@ -168,10 +185,9 @@ pub fn expand(m: ExternModule) -> syn::Result<TokenStream> {
     let marker = |empty: bool| {
         empty.then(|| quote!(#[doc(hidden)] pub _domain: ::core::marker::PhantomData<fn() -> D>,))
     };
-    let marker_init = outs
-        .is_empty()
-        .then(|| quote!(_domain: ::core::marker::PhantomData,));
-    let (in_marker, out_marker) = (marker(data_in.is_empty()), marker(outs.is_empty()));
+    let no_data_out = outs.iter().all(|p| is_clock(p));
+    let marker_init = no_data_out.then(|| quote!(_domain: ::core::marker::PhantomData,));
+    let (in_marker, out_marker) = (marker(data_in.is_empty()), marker(no_data_out));
     let ExternModule {
         attrs, vis, name, ..
     } = &m;
@@ -199,16 +215,16 @@ pub fn expand(m: ExternModule) -> syn::Result<TokenStream> {
             }
 
             #[doc = #out_doc]
-            pub struct Outputs<D = ::koel::Sys> {
-                #(pub #out_ids: ::koel::Signal<#out_widths, D>,)*
+            pub struct Outputs<D = ::koel::Sys #(, #out_clocks = D)*> {
+                #(pub #out_ids: #out_types,)*
                 #out_marker
             }
 
             #[doc = #fn_doc]
-            pub fn instance<D: ::koel::Domain #pad_bound>(
+            pub fn instance<D: ::koel::Domain #pad_bound #(, #out_clocks: ::koel::Domain)*>(
                 #(#clock_ids: ::koel::Clock<D>,)*
                 #inputs: Inputs<D #pad_arg>,
-            ) -> Outputs<D> {
+            ) -> Outputs<D #(, #out_clocks)*> {
                 let outs = ::koel::__private::instance(
                     MODULE,
                     &[#(#files),*],
@@ -325,5 +341,25 @@ mod tests {
             ]
         );
         assert!(parse_portlist("m", "module other\n").map(|_| ()).is_err());
+    }
+
+    #[test]
+    fn clocks_must_be_one_bit_inputs_or_outputs() {
+        let expand_with = |module: &str, clock: &str| {
+            let (file, clock) = (
+                format!("../koel/tests/{module}.v"),
+                format_ident!("{clock}"),
+            );
+            let m = quote!(mod m { files: [#file], module: #module, clocks: [#clock] });
+            expand(syn::parse2(m).unwrap()).map(|_| ())
+        };
+        assert!(expand_with("pll", "clk_in").is_ok());
+        assert!(expand_with("pll", "clk_half").is_ok());
+        for (module, bad) in [("pll", "count"), ("pll", "missing"), ("iobuf", "IO")] {
+            assert_eq!(
+                expand_with(module, bad).unwrap_err().to_string(),
+                format!("koel: `{module}` has no 1-bit input or output `{bad}`")
+            );
+        }
     }
 }
