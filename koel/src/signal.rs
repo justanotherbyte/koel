@@ -65,18 +65,13 @@ impl<const W: usize, D, K> Signal<W, D, K> {
 impl<const W: usize, D> Signal<W, D> {
     /// Name this node in generated Verilog. Overwrites an earlier name.
     pub fn named(self, name: &str) -> Self {
-        with_builder(|b| b.node_mut(self.0).name = Some(name.into()));
+        with_builder(|b| b.give_name(self.0, name, true));
         self
     }
 
     /// Name this node unless it already has one. Used by `#[koel::module]`.
     pub(crate) fn name_if_unnamed(self, name: &str) -> Self {
-        with_builder(|b| {
-            let n = &mut b.node_mut(self.0).name;
-            if n.is_none() {
-                *n = Some(name.into());
-            }
-        });
+        with_builder(|b| b.give_name(self.0, name, false));
         self
     }
 }

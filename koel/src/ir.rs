@@ -336,6 +336,9 @@ pub(crate) struct Builder {
     pub(crate) name: String,
     pub(crate) nodes: Vec<Node>,
     dedup: HashMap<(Op, Inputs, usize), NodeId>,
+    /// Every name given to a node so far. A node keeps only one of its names, so its
+    /// `name` alone can't tell whether another node asked for the same one.
+    named: Vec<(String, NodeId)>,
     /// Module bodies entered below the top one. Properties record it.
     pub(crate) depth: usize,
     /// Set by a module's `circuit()`: the next module body entered is the top.
@@ -389,6 +392,31 @@ impl Builder {
     pub(crate) fn node_mut(&mut self, r: Raw) -> &mut Node {
         let id = self.own(r);
         &mut self.nodes[id.0]
+    }
+
+    /// Name a node. An earlier name stays unless `overwrite`.
+    pub(crate) fn give_name(&mut self, r: Raw, name: &str, overwrite: bool) {
+        let id = self.own(r);
+        self.named.push((name.into(), id));
+        let old = &mut self.nodes[id.0].name;
+        if overwrite || old.is_none() {
+            *old = Some(name.into());
+        }
+    }
+
+    /// The one node that was given `name`.
+    pub(crate) fn find(&self, name: &str) -> Raw {
+        let mut ids = self.named.iter().filter(|(n, _)| n == name).map(|n| n.1);
+        let Some(id) = ids.next() else {
+            panic!("koel: no signal named `{name}` so far in `{}`", self.name)
+        };
+        assert!(
+            ids.all(|other| other == id),
+            "koel: more than one signal is named `{name}` in `{}`; \
+             give the one you want its own name with `.named(\"..\")`",
+            self.name
+        );
+        self.raw(id)
     }
 }
 
@@ -452,6 +480,7 @@ pub(crate) fn elaborate(
             name: name.into(),
             nodes: Vec::new(),
             dedup: HashMap::new(),
+            named: Vec::new(),
             depth,
             top_pending: false,
             submodules,
