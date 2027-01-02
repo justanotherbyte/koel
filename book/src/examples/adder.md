@@ -21,7 +21,7 @@ fn main() -> std::io::Result<()> {
 }
 ```
 
-Both inputs are zero-extended to 5 bits so the sum keeps its carry. `wide.bits(3, 0)` takes the low four bits; Rust infers `Signal<4>` from the return type.
+Both inputs are zero-extended to 5 bits so the sum keeps its carry. `wide.bits(3, 0)` takes the low four bits as a `Signal<4>`.
 
 ## Verilog
 

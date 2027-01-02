@@ -161,7 +161,8 @@ impl<const W: usize, D: Domain> Signal<W, D> {
     }
 
     /// Bits `hi..=lo` as an `N`-bit signal. Panics at elaboration unless
-    /// `lo <= hi < W` and `N == hi - lo + 1`. `N` is usually inferred.
+    /// `lo <= hi < W` and `N == hi - lo + 1`. In `#[koel::module]`, `N` comes from `hi` and `lo`
+    /// if both are integer literals. Otherwise it is usually inferred.
     pub fn bits<const N: usize>(self, hi: usize, lo: usize) -> Signal<N, D> {
         node(Op::Select { hi, lo }, &[self.0])
     }

@@ -14,7 +14,7 @@
 //! #[koel::module]
 //! fn adder(a: Signal<4>, b: Signal<4>) -> (Signal<4>, Signal<1>) {
 //!     let wide = a.zext::<5>() + b.zext::<5>();
-//!     let sum = wide.bits::<4>(3, 0);
+//!     let sum = wide.bits(3, 0);
 //!     let carry = wide.bit(4);
 //!     (sum, carry)
 //! }
@@ -97,6 +97,36 @@ pub mod __private {
     impl<T> NameAny for Named<T> {
         type Out = T;
         fn __koel_name(self, _: &str) -> T {
+            self.0
+        }
+    }
+
+    /// `Slice::<8, true, _>(x.bits(7, 0)).__koel_sized()` is a `Signal<8>` if `x` is a
+    /// `Signal`. Like `Named`, it returns any other type untouched. Reversed bounds are
+    /// `Slice::<0, false, _>`, since no other method returns a `Signal<0>`.
+    pub struct Slice<const W: usize, const ORDERED: bool, T>(pub T);
+
+    #[diagnostic::on_unimplemented(message = "koel: `bits(hi, lo)` needs `hi >= lo`")]
+    pub trait HiAtLeastLo {}
+    impl<const W: usize, T> HiAtLeastLo for Slice<W, true, T> {}
+
+    impl<const W: usize, const ORDERED: bool, D> Slice<W, ORDERED, Signal<W, D>> {
+        pub fn __koel_sized(self) -> Signal<W, D>
+        where
+            Self: HiAtLeastLo,
+        {
+            self.0
+        }
+    }
+
+    pub trait SliceAny {
+        type Out;
+        fn __koel_sized(self) -> Self::Out;
+    }
+
+    impl<const W: usize, const ORDERED: bool, T> SliceAny for Slice<W, ORDERED, T> {
+        type Out = T;
+        fn __koel_sized(self) -> T {
             self.0
         }
     }

@@ -35,6 +35,7 @@ use syn::{
 /// Comparisons involving signals produce a one-bit signal. For example,
 /// `(x >= 3) & (x < 8)` builds a range check. Use explicit methods such
 /// as `x.lt(8)` inside other macro invocations and ordinary helper functions.
+/// A slice with literal bounds has a known width, so `x.bits(7, 0)` is a `Signal<8>`.
 #[proc_macro_attribute]
 pub fn module(attr: TokenStream, item: TokenStream) -> TokenStream {
     let mut f = syn::parse_macro_input!(item as ItemFn);

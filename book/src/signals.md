@@ -85,10 +85,20 @@ In ordinary functions, nested items and arguments to other macros, use the corre
 let a: Signal<4> = input("a");
 let z: Signal<8> = a.zext();        // zero-extend
 let s: Signal<8> = a.sext();        // sign-extend
-let lo: Signal<2> = a.bits(1, 0);   // bits 1 and 0
+let lo = a.bits(1, 0);              // bits 1 and 0, a Signal<2>
 let top: Signal<1> = a.bit(3);
 let both: Signal<12> = s.concat(a); // {s, a}: s is the high bits
 ```
+
+Inside `#[koel::module]`, a slice with two integer literals has a known width. `x.bits(4, 0)` is a `Signal<5>`, so you can use it anywhere in an expression:
+
+```rust
+let same = x.bits(14, 5) == y.bits(14, 5);
+```
+
+Using that slice as another width is a compile error. So is `x.bits(0, 4)`, with the bounds reversed.
+
+With other bounds, such as `x.bits(LO + 3, LO)`, Rust infers the width from where the slice is used. Where it can't, write `x.bits::<4>(LO + 3, LO)`. Do the same in ordinary functions, nested items and arguments to other macros, even with literal bounds. An explicit width is also how a literal slice becomes a generic `Signal<W>`, as in `if W == 8 { x.bits::<W>(7, 0) }`.
 
 To join more than two signals, use `cat!`. It takes any number of signals in one clock domain, highest bits first. A `bits(hi, lo)` inside it needs no width of its own:
 
@@ -99,7 +109,7 @@ let frame: Signal<10> = cat! { stop, data, constant::<1, _>(0) };
 
 An integer has no width, so wrap it in `constant` as above.
 
-Rust infers the target width from the annotation or from where the value is used. When `bits(hi, lo)` asks for a width that does not equal `hi - lo + 1`, elaboration panics:
+For the other methods, Rust infers the target width from the annotation or from where the value is used. When an inferred or written width for `bits(hi, lo)` does not equal `hi - lo + 1`, elaboration panics:
 
 ```text
 koel: width mismatch in #1 (Select { hi: 3, lo: 0 }): input widths [4], output width 3
