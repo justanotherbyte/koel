@@ -845,6 +845,20 @@ pub fn select(item: TokenStream) -> TokenStream {
     select::expand(syn::parse_macro_input!(item as select::Select)).into()
 }
 
+/// `when! { condition => value, ..., _ => default }` picks the value of the first
+/// true condition, like an `if / else if / else` chain.
+///
+/// Builds the same hardware as nested `mux` calls, one call per condition.
+/// Conditions are `Signal<1>`. Values are anything a `mux` branch takes.
+/// `_ => default` is required and comes last.
+///
+/// Comparison operators aren't rewritten inside a macro, so write
+/// `count.eq(9) => 0`, not `count == 9 => 0`.
+#[proc_macro]
+pub fn when(item: TokenStream) -> TokenStream {
+    select::expand_when(syn::parse_macro_input!(item as select::When)).into()
+}
+
 /// `cat! { a, b, c }` joins signals, highest bits first, like Verilog `{a, b, c}`.
 ///
 /// All parts must be in one clock domain. A part written `x.bits(hi, lo)` needs no

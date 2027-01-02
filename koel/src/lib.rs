@@ -65,7 +65,7 @@ pub use domain::{Async, Domain, Sys, assume_domain, sync2};
 pub use inout::Inout;
 pub use interface::Interface;
 pub use koel_macros::{
-    Bundle, Domain, Enum, Interface, cat, extern_module, formal, module, pins, select, test,
+    Bundle, Domain, Enum, Interface, cat, extern_module, formal, module, pins, select, test, when,
 };
 pub use mem::{Mem, MemReader};
 pub use reg::{Clock, Reg, RegSpec, Reset, Wire, reg, reg_fb};
@@ -188,7 +188,7 @@ pub mod prelude {
     pub use crate::{
         Async, Bits, Bundle, Circuit, Clock, Domain, Dut, Enum, Icarus, Inout, Interface, Logic,
         Mem, MemReader, Port, Reg, RegSpec, Reset, Signal, Stream, Sys, Verilator, Wire, cat,
-        constant, input, mux, output, reg, reg_fb, select, sync2,
+        constant, input, mux, output, reg, reg_fb, select, sync2, when,
     };
 }
 
