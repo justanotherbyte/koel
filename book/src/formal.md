@@ -102,6 +102,18 @@ For a standalone harness, constrain both requests at its boundary. The passing v
 
 In a real integration, connect the actual reader and writer instead. Leave the FIFO’s checks in place so a bad request from either controller can still fail the proof.
 
+## Look inside the design
+
+An inductive proof often has to relate the harness's model to a register that the module doesn't return. `peek` finds that register by the name its `let` gave it, so the module needs no extra port.
+
+```rust
+{{#include ../../koel/tests/formal.rs:peek}}
+```
+
+Call the module before you peek. Koel panics if no signal has the name yet, if its width is wrong, or if the name fits more than one signal. Names given by [`.named("x")`](modules.md#names-inside-the-module) count too. Use it when two signals share a name, or for a `let` that Koel doesn't name, such as the tuple pattern `let (a, b) = ..`.
+
+Two instances of a module repeat every name inside it, so peeking at its registers panics. Prove such a module in a harness with one instance. The harness's own `let` bindings get no names, so they can't clash with the design.
+
 ## Scope of the result
 
 These assertions check bookkeeping. A FIFO that returned zero on every read could still pass. The [cookbook simulation](examples/fifo.md) checks a sequence of distinct words. A proof of ordering would need a property relating accepted writes to later reads.

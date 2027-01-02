@@ -2,7 +2,7 @@
 
 use super::checker::{Checker, Mode, Verdict, check, cover_names};
 use super::witness::Trace;
-use crate::ir::{Op, PropertyKind};
+use crate::ir::{Op, PropertyKind, with_builder};
 use crate::{Circuit, Clock, Icarus, Port, RegSpec, Reset, Signal, input, reg_fb};
 use std::marker::PhantomData;
 use std::path::PathBuf;
@@ -64,6 +64,24 @@ impl<C: Checker> Formal<C> {
         self.next += 1;
         let q = reg_fb(&RegSpec::new(self.clock), |q: Signal<W>| q);
         q.named(&format!("any_const_{}", self.next))
+    }
+
+    /// The signal inside a design that a module's `let` or [`named`](Signal::named)
+    /// called `name`. Call the module first. Panics if no signal has that name so far,
+    /// if more than one does, or if its width isn't `W`.
+    ///
+    /// The result is in `Sys` even if the design put the signal in another domain.
+    /// Formal checks reject a second clock, so every signal is sampled on this one.
+    pub fn peek<const W: usize>(&self, name: &str) -> Signal<W> {
+        with_builder(|b| {
+            let found = b.find(name);
+            let width = b.nodes[found.id.0].width;
+            assert!(
+                width == W,
+                "koel: `{name}` is {width} bits, but `peek` asked for {W}"
+            );
+            Signal::from_raw(found)
+        })
     }
 }
 

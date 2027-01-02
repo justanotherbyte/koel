@@ -458,3 +458,88 @@ fn operators_in_a_harness(f: &mut Formal<Ric3>) {
     p.assert("gt", (a > b).eq(a.gt(b)));
     p.assert("ge", (a >= b).eq(a.ge(b)));
 }
+
+/// `level` and `was_enabled` are registers that the module doesn't return.
+#[koel::module]
+fn divider(clk: Clock, rst: Reset, en: Signal<1>) -> Signal<1> {
+    let spec = RegSpec::new(clk).reset(rst);
+    let level = reg_fb(&spec, |q: Signal<4>| mux(q.eq(9), 0, q + 1)).enable(en);
+    level.eq(9) & reg(&spec, en).named("was_enabled")
+}
+
+// ANCHOR: peek
+#[koel::formal(prove)]
+fn divider_counts_enables(f: &mut Formal<Ric3>) {
+    let en = f.any();
+    divider(f.clock(), f.reset(), en);
+    let level = f.peek::<4>("level");
+    let model = reg_fb(&f.spec(), |q: Signal<4>| mux(q.eq(9), 0, q + 1)).enable(en);
+    props(&f.spec()).assert("level_matches", level.eq(model));
+}
+// ANCHOR_END: peek
+
+/// Build a harness without running a checker.
+fn elaborate(body: impl FnOnce(&mut Formal<Ric3>)) -> Circuit {
+    Circuit::build("harness", || body(&mut Formal::new()))
+}
+
+#[test]
+fn peek_finds_the_named_register() {
+    let c = elaborate(|f| {
+        let q = divider(f.clock(), f.reset(), f.any());
+        output("q", q);
+        // The same name on the same signal is still one match.
+        f.peek::<4>("level").named("level");
+        output("level_out", f.peek::<4>("level"));
+        output("was_enabled_out", f.peek::<1>("was_enabled"));
+    });
+    let v = koel::hdl::verilog::emit(&c);
+    assert!(v.contains("assign level_out = level;"), "{v}");
+    assert!(v.contains("assign was_enabled_out = was_enabled;"), "{v}");
+}
+
+#[test]
+#[should_panic(expected = "koel: no signal named `lvl` so far in `harness`")]
+fn peek_rejects_a_missing_name() {
+    elaborate(|f| {
+        divider(f.clock(), f.reset(), f.any());
+        f.peek::<4>("lvl");
+    });
+}
+
+#[test]
+#[should_panic(expected = "koel: `level` is 4 bits, but `peek` asked for 5")]
+fn peek_rejects_a_wrong_width() {
+    elaborate(|f| {
+        divider(f.clock(), f.reset(), f.any());
+        f.peek::<5>("level");
+    });
+}
+
+#[test]
+#[should_panic(expected = "koel: more than one signal is named `level` in `harness`")]
+fn peek_rejects_two_instances() {
+    elaborate(|f| {
+        divider(f.clock(), f.reset(), f.any());
+        divider(f.clock(), f.reset(), f.any());
+        f.peek::<4>("level");
+    });
+}
+
+/// The second `both` is the same node as `first`, so no node in the circuit shows its name.
+#[test]
+#[should_panic(expected = "koel: more than one signal is named `both`")]
+fn peek_rejects_a_name_hidden_by_sharing() {
+    #[koel::module]
+    fn inner(a: Signal<1>, b: Signal<1>) -> Signal<1> {
+        let both = a & b;
+        both
+    }
+    elaborate(|f| {
+        let (a, b, c) = (f.any(), f.any(), f.any());
+        (a & b).named("first");
+        inner(a, c);
+        inner(a, b);
+        f.peek::<1>("both");
+    });
+}
