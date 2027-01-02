@@ -283,6 +283,73 @@ fn fifo_contract_checked_in_a_harness(f: &mut Formal<Ric3>) {
     p.assume("push_only_with_room", !q.full);
 }
 
+#[derive(Interface)]
+struct CountIn {
+    clk: Clock,
+    en: Signal<1>,
+    step: Signal<4>,
+}
+
+#[koel::module]
+fn count_by(rst: Reset, i: CountIn) -> Signal<8> {
+    let spec = RegSpec::new(i.clk).reset(rst);
+    reg_fb(&spec, |q: Signal<8>| q + i.step.zext()).enable(i.en)
+}
+
+#[koel::formal(prove)]
+fn any_struct_with_overrides(f: &mut Formal<Ric3>) {
+    let i = CountIn {
+        clk: f.clock(),
+        step: constant(2),
+        ..f.any_struct()
+    };
+    let count = count_by(f.reset(), i);
+    props(&f.spec()).assert("even", !count.bit(0));
+}
+
+#[test]
+fn any_struct_names_inputs_after_fields() {
+    let c = Circuit::build("t", || {
+        let mut f = Formal::<Ric3>::new();
+        let _: Signal<1> = f.any();
+        let i: CountIn = f.any_struct();
+        props(&f.spec()).assert("p", i.en | i.step.eq(0));
+    });
+    let inputs = btor2::emit(&c).inputs;
+    let names: Vec<_> = inputs.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["rst", "any_1", "any_2_clk", "any_2_en", "any_2_step"]
+    );
+}
+
+#[test]
+#[should_panic(expected = "formal checks support one clock, `t` has 2: clk, any_1_clk")]
+fn any_struct_clock_must_be_overridden() {
+    let c = Circuit::build("t", || {
+        let mut f = Formal::<Ric3>::new();
+        let i: CountIn = f.any_struct();
+        let count = count_by(f.reset(), i);
+        props(&f.spec()).assert("p", count.ne(9));
+    });
+    btor2::emit(&c);
+}
+
+#[test]
+#[should_panic(expected = "formal checks can't model inout port `any_1_pad` in `t`")]
+fn any_struct_rejects_inout() {
+    #[derive(Interface)]
+    struct Pad {
+        pad: Inout,
+    }
+    let c = Circuit::build("t", || {
+        let mut f = Formal::<Ric3>::new();
+        let i: Pad = f.any_struct();
+        props(&f.spec()).assert("p", i.pad.q());
+    });
+    btor2::emit(&c);
+}
+
 #[koel::formal(prove)]
 fn counter_in_a_harness(f: &mut Formal<Ric3>) {
     let limit: Signal<8> = f.any_const();
